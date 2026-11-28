@@ -56,7 +56,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     ratedCount > 0
       ? rated.reduce((sum, business) => sum + (business.rating ?? 0) * business.reviewCount, 0) / ratedCount
       : null;
-  const reviewedCities = new Set(rated.map((business) => business.city).filter(Boolean)).size;
+  // Placeholder pins (testing only) count too, so the header agrees with the globe.
+  const placeholders = globeReviews.filter((item) => item.id.startsWith('placeholder:'));
+  const globeTotal = totalReviews + placeholders.length;
+  const reviewedCities = new Set([
+    ...rated.map((business) => business.city).filter(Boolean),
+    ...placeholders.map((item) => item.city),
+  ]).size;
 
   return (
     <main>
@@ -190,7 +196,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="pt-16 md:pt-24">
           <TestimonialGlobe
             items={globeReviews}
-            totals={{ reviews: totalReviews, average: averageRating, cities: reviewedCities }}
+            totals={{ reviews: globeTotal, average: averageRating, cities: reviewedCities }}
             eyebrow="Reviews"
             heading="Rated by real customers, after every visit"
             caption="Each review comes from someone who booked and showed up. Scalivo asks them on WhatsApp once the appointment is done."
@@ -209,7 +215,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       {/* Stats */}
       <section aria-labelledby="stats-heading" className={`${container} pt-24 text-center md:pt-32`}>
         <h2 id="stats-heading" className="text-[28px] font-semibold tracking-[-0.02em] md:text-[36px]">
-          The easiest way to book in Multan &amp; Lahore
+          The easiest way to book.
         </h2>
         <p className="mt-2 text-[17px] md:text-[20px]">Real prices, real hours, real reviews, before you go.</p>
         <p className="gradient-number mt-10 text-[64px] font-bold leading-none tracking-[-0.04em] md:text-[104px]">
