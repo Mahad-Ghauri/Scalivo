@@ -23,6 +23,8 @@ const COLUMNS: { heading: string; links: { href: string; label: string }[] }[] =
     heading: 'For business',
     links: [
       { href: '/#for-business', label: 'List your business' },
+      { href: '/login', label: 'Business sign in' },
+      { href: '/sign-in', label: 'Find my bookings' },
       { href: 'mailto:hello@scalivo.app', label: 'Contact us' },
     ],
   },

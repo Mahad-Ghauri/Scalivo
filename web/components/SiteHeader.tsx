@@ -30,6 +30,9 @@ export function SiteHeader({ search, transparent = false }: { search?: ReactNode
           <Link href="/#for-business" className={`${pill} hidden sm:inline-flex`}>
             For businesses
           </Link>
+          <Link href="/sign-in" className={`${pill} border-ink bg-ink text-white hover:bg-black/80`}>
+            Sign in
+          </Link>
           <Link href="/#browse" className={pill}>
             Menu
             <MenuIcon />

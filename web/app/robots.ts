@@ -26,6 +26,7 @@ export default function robots(): MetadataRoute.Robots {
          */
         '/dashboard/',
         '/login',
+        '/sign-in',
         '/register',
         /** Proxy routes to the backend. JSON, never a landing page. */
         '/api/',
