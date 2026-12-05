@@ -17,6 +17,18 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   PORT: z.coerce.number().default(3000),
 
+  /**
+   * Shared secret between the Next.js server and this API.
+   *
+   * The web app calls this API from its own server, so without help every visitor
+   * arrives with the web server's address and every per-IP limit becomes one bucket
+   * for the whole site. When a request carries this secret in
+   * `X-Scalivo-Internal`, the limiter keys on the address the web server forwards in
+   * `X-Scalivo-Client-IP` instead. Without the secret that header is ignored, so a
+   * browser cannot choose its own address. Unset: forwarding is off.
+   */
+  WEB_INTERNAL_SECRET: z.string().min(32).optional(),
+
   MONGO_URI: z.string().url(),
   POSTGRES_URL: z.string().url(),
   REDIS_URL: z.string().url(),

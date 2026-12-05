@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { API_BASE } from '@/lib/api-client';
 import { getSessionToken } from '@/lib/auth/session';
+import { clientIpHeaders } from '@/lib/client-ip';
 import { MAX_IMAGE_BYTES } from '@/lib/media';
 
 /**
@@ -63,6 +64,7 @@ async function forward(request: Request, ctx: Ctx): Promise<Response> {
       headers: {
         Authorization: `Bearer ${token}`,
         accept: 'application/json',
+        ...(await clientIpHeaders()),
         ...(hasBody ? { 'content-type': request.headers.get('content-type') ?? 'application/octet-stream' } : {}),
         ...(hasBody && Number.isFinite(declared) ? { 'content-length': String(declared) } : {}),
       },

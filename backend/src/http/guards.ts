@@ -1,5 +1,8 @@
+import { timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import type { Redis } from 'ioredis';
-import type { RequestHandler, Response } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
+import { env } from '../config/env.js';
 import { logger } from '../lib/logger.js';
 
 /**
@@ -40,6 +43,25 @@ export const tooMany = (res: Response): void => {
  * relying on it there. It is not set here because trusting a header nobody
  * strips lets any caller pick their own IP.
  */
+/**
+ * The address a per-IP limit should count against.
+ *
+ * Normally `req.ip`. A request from our own web server instead carries the
+ * visitor's address, which is honoured only alongside the shared secret: see
+ * WEB_INTERNAL_SECRET in config/env.ts.
+ */
+export function clientIp(req: Request, secret = env.WEB_INTERNAL_SECRET): string {
+  const fallback = req.ip ?? 'unknown';
+  if (!secret) return fallback;
+  const presented = req.get('X-Scalivo-Internal');
+  const forwarded = req.get('X-Scalivo-Client-IP')?.trim();
+  if (!presented || !forwarded || isIP(forwarded) === 0) return fallback;
+  const a = Buffer.from(presented);
+  const b = Buffer.from(secret);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return fallback;
+  return forwarded;
+}
+
 export function rateLimit(
   redis: Redis,
   bucket: string,
@@ -47,7 +69,7 @@ export function rateLimit(
   windowSeconds: number,
 ): RequestHandler {
   return async (req, res, next) => {
-    const key = `rl:public:${bucket}:${req.ip ?? 'unknown'}`;
+    const key = `rl:public:${bucket}:${clientIp(req)}`;
     try {
       const count = await redis.incr(key);
       if (count === 1) await redis.expire(key, windowSeconds);

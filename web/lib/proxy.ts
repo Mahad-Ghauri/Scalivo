@@ -2,6 +2,7 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { API_BASE } from './api-client';
 import { getSessionToken } from './auth/session';
+import { clientIpHeaders } from './client-ip';
 
 /**
  * Forwarding one dashboard call to the backend with the owner's token.
@@ -33,6 +34,7 @@ export async function forward(
       headers: {
         Authorization: `Bearer ${token}`,
         accept: 'application/json',
+        ...(await clientIpHeaders()),
         ...(init.body ? { 'content-type': 'application/json' } : {}),
       },
       ...(init.body ? { body: JSON.stringify(init.body) } : {}),

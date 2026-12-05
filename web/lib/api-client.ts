@@ -1,5 +1,6 @@
 import 'server-only';
 import { getSessionToken } from './auth/session';
+import { clientIpHeaders } from './client-ip';
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? 'http://localhost:3000';
 
@@ -36,6 +37,8 @@ export async function fetchApi<T>(
   if (!headers.has('Content-Type') && options?.body && typeof options.body === 'string') {
     headers.set('Content-Type', 'application/json');
   }
+
+  for (const [key, value] of Object.entries(await clientIpHeaders())) headers.set(key, value);
 
   // Attach session token securely from cookies
   const token = await getSessionToken();

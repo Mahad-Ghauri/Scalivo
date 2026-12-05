@@ -126,8 +126,8 @@ export async function processImage(input: Uint8Array, kind: ImageKind): Promise<
   const spec = SPECS[kind];
 
   return limited(async () => {
-    let base: sharp.Sharp;
-    let meta: sharp.Metadata;
+    let base: ReturnType<typeof sharp>;
+    let meta: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
     try {
       // failOn 'error': a truncated or corrupt file is refused, not half-decoded.
       base = sharp(input, {

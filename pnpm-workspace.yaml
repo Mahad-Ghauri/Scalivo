@@ -35,3 +35,18 @@ allowBuilds:
   sharp: false
 
 # `app/` is Flutter — not an npm workspace. See docs/ for its toolchain.
+
+# Security floors for transitive dependencies (docs/SECURITY_AUDIT_2026-12-05.md).
+# Each pins a patched release inside the range its parent already accepts, except
+# websocket-driver (0.7 -> 0.8): it sits under firebase-admin's Realtime Database
+# client, which the backend never loads (push only). Drop an entry once the parent
+# package ships the fix itself.
+overrides:
+  sharp: ^0.35.6
+  body-parser: ^2.4.0
+  postcss@<8.5.18: ^8.5.18
+  source-map-js@<1.2.2: ^1.2.2
+  cross-spawn@7: ^7.1.1
+  brace-expansion@2: ^2.1.6
+  '@grpc/grpc-js': ^1.14.7
+  websocket-driver: ^0.8.3

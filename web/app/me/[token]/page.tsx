@@ -12,6 +12,7 @@ import { CustomerBookingTools } from '@/components/me/CustomerBookingTools';
 import { RateVisit } from '@/components/me/RateVisit';
 import { InstallHint } from '@/components/me/InstallHint';
 import { formatDay, formatDuration, formatPrice, formatWhen } from '@/lib/format';
+import { clientIpHeaders } from '@/lib/client-ip';
 import { API_BASE } from '@/lib/site';
 
 /**
@@ -47,6 +48,7 @@ async function load(token: string): Promise<MeView | null> {
   const res = await fetch(`${API_BASE}/public/me/${encodeURIComponent(token)}`, {
     cache: 'no-store',
     signal: AbortSignal.timeout(15000),
+    headers: await clientIpHeaders(),
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`customer page lookup failed: ${res.status}`);
