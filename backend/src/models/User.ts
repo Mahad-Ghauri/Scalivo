@@ -26,6 +26,20 @@ const userSchema = new Schema(
      * this is append-on-login and prune-on-send-failure, never authoritative.
      */
     fcmTokens: { type: [String], default: [] },
+
+    /**
+     * Carried on every token as `tokenVersion`; a token whose version is not
+     * the current one is refused (auth/sessions.ts). Incrementing it ends every
+     * session this user has: a password reset, a deactivation, or losing a
+     * business to an ownership transfer.
+     */
+    tokenVersion: { type: Number, default: 0 },
+
+    /** Set by a Scalivo admin, for abuse, fraud or a written request — never for non-payment. */
+    disabled: {
+      type: { at: { type: Date, required: true }, reason: { type: String, required: true }, _id: false },
+      default: null,
+    },
   },
   { timestamps: true },
 );

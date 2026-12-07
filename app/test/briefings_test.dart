@@ -14,6 +14,7 @@ import 'package:scalivo_owner/push/push_service.dart';
 import 'package:scalivo_owner/screens/analytics_screen.dart';
 import 'package:scalivo_owner/screens/briefings_screen.dart';
 import 'package:scalivo_owner/screens/campaign_screen.dart';
+import 'package:scalivo_owner/screens/plan_screen.dart';
 import 'package:scalivo_owner/state/auth_controller.dart';
 import 'package:scalivo_owner/theme.dart';
 
@@ -56,6 +57,12 @@ class BriefingApi extends ApiClient {
   int hour = 7, reads = 0, loads = 0;
   Completer<void>? receipt;
   final settingsWrites = <Map<String, Object>>[];
+  // The plan screen opened by a renewal push. Failing keeps the test offline;
+  // the screen's own tests cover what it shows.
+  @override
+  Future<PlanSummary> plan(String businessId) async =>
+      throw const ApiException(ApiErrorKind.network, 'No internet connection');
+
   @override
   Future<BriefingFeed> briefings(String businessId) async {
     loads++;
@@ -170,6 +177,7 @@ void main() {
       }),
       '/qr?businessId=business-2',
     );
+    expect(PushService.notificationRoute({'route': '/plan'}), '/plan');
     for (final data in <Map<String, dynamic>>[
       {'route': 'https://example.test'},
       {'route': '/briefings', 'businessId': '../foreign'},
@@ -408,6 +416,16 @@ void main() {
       expect(push.disposed, true);
     },
   );
+
+  testWidgets('a renewal reminder opens the plan screen', (tester) async {
+    final push = FakePush();
+    await tester.pumpWidget(ScalivoOwnerApp(auth: auth, push: push));
+    await tester.pumpAndSettle();
+    push.tap!('/plan');
+    await tester.pumpAndSettle();
+    expect(find.byType(PlanScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'signed-out and unknown notification routes cannot open protected screens',

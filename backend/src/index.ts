@@ -34,6 +34,7 @@ import { createImageRouter } from './images/routes.js';
 import { createAdminRouter } from './admin/routes.js';
 import { createBillingRouter } from './billing/routes.js';
 import { startImageSweepJob } from './images/sweep.js';
+import { startRenewalReminderJob } from './billing/renewals.js';
 import { startReviewRequestJob } from './reviews/request.js';
 import { startNudgeJob } from './retention/nudges.js';
 import { startCampaignJob } from './retention/campaigns.js';
@@ -213,6 +214,9 @@ async function main() {
   // Every 15 minutes, SINGLE INSTANCE: retries failed image deletions and
   // clears uploads a crash left half-done. No-op without STORAGE_* config.
   startImageSweepJob();
+
+  // Hourly: pushes owners a renewal reminder before and just after their paid period ends.
+  startRenewalReminderJob();
 
   // Every five minutes, SINGLE INSTANCE: offers, nudges and lapses owner-set
   // follow-ups. Each transition is a conditional update, so overlaps send nothing twice.

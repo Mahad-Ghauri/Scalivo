@@ -74,9 +74,9 @@ Rules:
 
 | When | Responsibility | Status |
 |---|---|---|
-| 5 days before the paid period ends | Remind the owner on WhatsApp with the amount and how to pay | 📋 (🛠 automated reminder later) |
-| Period ends unpaid | 7-day grace period: nothing changes, one more reminder | 📋 |
-| Grace period ends unpaid | Move the business to Growth (`set-plan <slug> growth`) and tell the owner | 📋 |
+| 5 days before the paid period ends | Remind the owner with the amount and how to pay | ✅ automatic app notification ("Account and billing"), once per period. 📋 Also send the WhatsApp reminder: the business page's Renewal card has a **Message owner on WhatsApp** button with the text filled in; the overview's *Renewals due* tile lists who needs one |
+| Period ends unpaid | 7-day grace period: nothing changes, one more reminder | ✅ automatic app notification, once. 📋 WhatsApp reminder from the Renewal card; the *In grace period* tile lists them |
+| Grace period ends unpaid | Move the business to Growth (plan form on the business page) and tell the owner | 📋 Listed under *Grace period over* in the weekly review |
 
 There is no "suspended" state, on purpose. A business that stops paying drops to Growth; it is never
 locked out, and its customers can still book. Do not deactivate a business for non-payment.
@@ -107,10 +107,12 @@ Tell the owner before downgrading:
 |---|---|---|
 | See every business | Name, slug, plan, trial end, WhatsApp status, published or not, owner, sign-up date | ✅ |
 | Help onboarding | Walk the owner through linking their dedicated WhatsApp number, services, staff and hours during the pilot | 📋 |
-| Merge duplicate customers | Same person with two phone numbers ends up as two customers. Merge only on the owner's request | 🛠 |
-| Account access problems | Password reset isn't built yet: verify the owner's identity on their registered WhatsApp number before resetting anything | 🛠 |
-| Deactivate an account | Only for abuse, fraud or the owner's written request. Never for non-payment (§1.5) | 🛠 |
-| Ownership transfer | When a business is sold or the owner changes: get written confirmation from the current owner first | 🛠 |
+| Merge duplicate customers | Same person with two phone numbers ends up as two customers. Merge only on the owner's request. Business page → "Merge duplicate customers": search, tick the record to keep and the duplicate. Bookings, reviews, family members, messages, notes and opt-outs move to the kept record and the duplicate's profile is deleted. Cannot be undone. Per business only: the global customer records and the payments ledger are not touched, so a later message from the other number can start a new profile | ✅ |
+| Account access problems | Verify the owner's identity on their registered WhatsApp number first. Business page → Owners → "Create password link": a one-time link, valid for 1 hour, that lets the owner set a new password on the website. Send it only to the owner's verified WhatsApp. The admin never sees or sets a password. Using it signs the owner out everywhere | ✅ |
+| Deactivate an account | Only for abuse, fraud or the owner's written request. Never for non-payment (§1.5). Business page → Owners → "Disable account": signs them out on every device, refuses their login and stops push alerts. "Re-enable account" undoes it | ✅ |
+| Ownership transfer | When a business is sold or the owner changes: get written confirmation from the current owner first. Business page → "Transfer ownership" with the new owner's email. An existing owner account gains the business; a new email gets an owner account and a one-time link, valid for 72 hours, to set its password. The previous owner loses the business at once, and both are signed out | ✅ |
+
+Every action above needs a reason and is recorded in the admin audit log.
 
 The admin does **not** edit a business's services, prices, staff or appointments. That's the
 owner's job. If an owner asks for help, they share their screen or the admin walks them through it.
@@ -138,7 +140,7 @@ is silently losing bookings.
 | Listing quality | Check new published listings: real business, sensible name, photos that belong to it | 📋 |
 | Remove a listing | Only for fake, offensive or impersonating listings. Tell the owner why. The owner cannot republish until an admin restores it. | ✅ |
 | Review complaints | An owner may report a review. Remove only if it's abusive, fake (no real visit) or contains personal data. A bad but honest review stays. | ✅ (hide, with a reason) |
-| Image takedowns | Act on copyright or privacy complaints about uploaded images within 48 hours | 🛠 |
+| Image takedowns | Act on copyright or privacy complaints about uploaded images within 48 hours. Business page → "Review images": "Take down" (with a reason) removes the image wherever it shows and deletes its files. The owner can upload a replacement. Needs image storage (`STORAGE_*`) configured on the API | ✅ |
 
 ---
 
@@ -175,7 +177,7 @@ not browsing.
 |---|---|---|
 | Health check | `GET /health` reports Mongo, Redis, Postgres and OpenWA. Check it daily; any `ok: false` is an incident. | ✅ |
 | Outage | If the API or OpenWA is down: tell affected owners on WhatsApp/phone, note start and end times. Queued messages are sent automatically on recovery. | 📋 |
-| Weekly review | Failed messages, unconfirmed bookings, businesses over their booking allowance (a sales lead for Pro, not a problem). | 🛠 |
+| Weekly review | Failed messages, unconfirmed bookings, businesses over their booking allowance (a sales lead for Pro, not a problem), and Pro businesses past their grace period. | ✅ *Weekly review* page (7/14/30 days) |
 | Evaluation data | During the pilot, keep running the `evaluate` script for the thesis numbers. | ✅ |
 
 ---
@@ -195,8 +197,13 @@ In order of need, based on the above:
 6. **Reviews and listings moderation**.
 7. **Admin audit log**: every admin action, searchable.
 
-Built (see [README.md](README.md)): 1–5, 6 (listings and reviews) and 7. Still to do: merging duplicate
-customers, password reset, account deactivation and ownership transfer (§2), and image takedowns (§4).
+Built (see [README.md](README.md)): 1–7, plus the §2 account tools (merge duplicate customers,
+password links, deactivation, ownership transfer), image takedowns (§4), automatic renewal
+reminders (§1.5) and the weekly review (§7).
+
+Known limits: ending a session (password link, deactivation, transfer) is immediate on the API
+instance that made the change and takes up to 30 seconds on any other instance. Tokens of a user
+that has been deleted outright are not checked; disable an account rather than delete it.
 
 The panel is its own app in `admin/`, requires the `admin` role on every request **on the backend**,
 and is never linked from the public site.

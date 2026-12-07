@@ -170,6 +170,29 @@ void main() {
     },
   );
 
+  test('a disabled account sees why on sign-in, without a session expiry',
+      () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const message = 'This account has been disabled. Contact Scalivo support.';
+    final api = ApiClient(
+      client: MockClient(
+        (request) async => request.url.path == '/auth/login'
+            ? http.Response(jsonEncode({'error': message}), 403)
+            : http.Response('{}', 500),
+      ),
+    );
+    var expired = false;
+    api.onUnauthorized = () => expired = true;
+    final auth = AuthController(api: api, push: NoPush());
+    expect(await auth.login('owner@example.test', 'right-password'), isFalse);
+    expect(auth.error!.message, message);
+    expect(auth.error!.kind, isNot(ApiErrorKind.unauthorized));
+    expect(auth.status, isNot(AuthStatus.signedIn));
+    expect(api.token, isNull);
+    expect(expired, isFalse);
+    auth.dispose();
+  });
+
   test('an old protected response cannot expire a newer token', () async {
     final pending = Completer<http.Response>();
     final api = ApiClient(client: MockClient((_) => pending.future))

@@ -9,7 +9,7 @@ import { Staff } from '../models/Staff.js';
 import { SlotOccupancy } from '../models/SlotOccupancy.js';
 import { User } from '../models/User.js';
 import { recomputeProfile } from '../crm/profile.js';
-import { hashPassword } from '../auth/routes.js';
+import { hashPassword } from '../auth/passwords.js';
 import { seedPhone } from '../messaging/test-numbers.js';
 import { occupiedSlots } from '../lib/time.js';
 

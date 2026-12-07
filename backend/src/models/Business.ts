@@ -171,6 +171,14 @@ const businessSchema = new Schema(
     /** End of the last period a recorded subscription payment covers. */
     paidUntil: { type: Date, default: null },
     /**
+     * The `paidUntil` each renewal reminder was last sent for (billing/renewals.ts),
+     * so each stage goes once per paid period and again after the next payment.
+     */
+    renewalReminders: {
+      type: { due: { type: Date, default: null }, grace: { type: Date, default: null }, _id: false },
+      default: () => ({ due: null, grace: null }),
+    },
+    /**
      * Set when an admin takes the listing down (fake, offensive, impersonating).
      * While set, the owner cannot republish; only an admin can restore it.
      */

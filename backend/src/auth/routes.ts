@@ -8,6 +8,7 @@ import { refuseFeature } from '../billing/plan.js';
 import { User } from '../models/User.js';
 import { Business } from '../models/Business.js';
 import { signToken } from './jwt.js';
+import { hashPassword } from './passwords.js';
 import { requireAuth, getAuth } from './middleware.js';
 import { rateLimit } from '../http/guards.js';
 import { logger } from '../lib/logger.js';
@@ -53,8 +54,6 @@ const deviceToken = z.object({
     .max(4096)
     .regex(/^[A-Za-z0-9:_-]+$/),
 });
-
-export const hashPassword = (plain: string) => bcrypt.hash(plain, 10);
 
 /**
  * A real bcrypt hash of a value nobody knows, compared against when the email
@@ -160,11 +159,19 @@ export function createAuthRouter(redis: Redis): Router {
       return;
     }
 
+    // Only after the password matched, so this does not reveal which emails exist.
+    if (user.disabled) {
+      logger.warn({ userId: String(user._id) }, 'login refused: account disabled');
+      res.status(403).json({ error: 'This account has been disabled. Contact Scalivo support.' });
+      return;
+    }
+
     res.json({
       token: signToken({
         userId: String(user._id),
         role: user.role as UserRole,
         businessIds: user.businessIds,
+        tokenVersion: user.tokenVersion,
       }),
       role: user.role,
     });
@@ -230,6 +237,7 @@ export function createAuthRouter(redis: Redis): Router {
         userId: String(user._id),
         role: user.role as UserRole,
         businessIds: user.businessIds,
+        tokenVersion: user.tokenVersion,
       }),
       role: user.role,
     });
@@ -307,6 +315,7 @@ export function createAuthRouter(redis: Redis): Router {
         userId: String(user._id),
         role: user.role as UserRole,
         businessIds: user.businessIds,
+        tokenVersion: user.tokenVersion,
       }),
     });
   });

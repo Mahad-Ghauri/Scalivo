@@ -1,16 +1,20 @@
-import express, { type NextFunction, type Request, type Response, type Router } from 'express';
-import mongoose from 'mongoose';
+import express, { type Router } from 'express';
 import { z } from 'zod';
 import { PLAN, SESSION_STATUS } from '@scalivo/shared';
 import { getAuth, requireAuth } from '../auth/middleware.js';
 import { planSummary } from '../billing/plan.js';
-import { fieldErrors, param } from '../http/params.js';
-import { logger } from '../lib/logger.js';
+import { renewalAmountMinor } from '../billing/renewals.js';
+import { param } from '../http/params.js';
 import { AdminAction } from '../models/AdminAction.js';
 import { Business } from '../models/Business.js';
 import { Review } from '../models/Review.js';
 import { PAYMENT_METHODS, SubscriptionPayment } from '../models/SubscriptionPayment.js';
 import { User } from '../models/User.js';
+import { mountClientRoutes } from './clients.js';
+import { mountImageRoutes } from './images.js';
+import { mountOwnerRoutes, ownerRows } from './owners.js';
+import { mountReviewRoutes } from './review.js';
+import { DAY_MS, PAGE_SIZE, objectId, page, parse, reason, reasonOnly, record, requireAdmin, requireObjectId } from './support.js';
 
 /**
  * The admin API (admin/ADMIN_RESPONSIBILITIES.md §8), mounted at `/admin`.
@@ -19,18 +23,12 @@ import { User } from '../models/User.js';
  * is not even discoverable. Every write records an AdminAction with a reason.
  */
 
-const PAGE_SIZE = 25;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-const reason = z.string().trim().min(3, 'Say why, in a few words').max(500);
-const objectId = (value: string) => mongoose.isValidObjectId(value);
-
-const page = z.coerce.number().int().min(1).max(10_000).default(1);
-
 const businessQuery = z.object({
   page,
   q: z.string().trim().max(100).optional(),
-  filter: z.enum(['all', 'whatsapp_down', 'trial_ending', 'overdue', 'unpublished']).default('all'),
+  filter: z
+    .enum(['all', 'whatsapp_down', 'trial_ending', 'overdue', 'unpublished', 'renewal_due', 'in_grace'])
+    .default('all'),
 });
 
 const planChange = z
@@ -64,45 +62,9 @@ const paymentInput = z
   });
 
 const listingChange = z.object({ removed: z.boolean(), reason }).strict();
-const reasonOnly = z.object({ reason }).strict();
 
 const reviewQuery = z.object({ page, filter: z.enum(['low', 'all', 'hidden']).default('low') });
 const actionQuery = z.object({ page, businessId: z.string().optional() });
-
-function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-  if (getAuth(res).role !== 'admin') {
-    res.status(404).json({ error: 'not found' });
-    return;
-  }
-  next();
-}
-
-/** 404 on a malformed id before any query runs. */
-function requireObjectId(name: string) {
-  return (req: Request, res: Response, next: NextFunction): void => {
-    if (!objectId(param(req, name))) {
-      res.status(404).json({ error: 'not found' });
-      return;
-    }
-    next();
-  };
-}
-
-function parse<T extends z.ZodTypeAny>(schema: T, input: unknown, res: Response): z.infer<T> | null {
-  const parsed = schema.safeParse(input);
-  if (parsed.success) return parsed.data;
-  res.status(400).json({ error: 'invalid request', fields: fieldErrors(parsed.error) });
-  return null;
-}
-
-async function record(
-  res: Response,
-  entry: { action: string; reason: string; businessId?: string; targetId?: string; detail?: unknown },
-): Promise<void> {
-  const adminId = getAuth(res).userId;
-  await AdminAction.create({ adminId, ...entry });
-  logger.info({ adminId, action: entry.action, businessId: entry.businessId }, 'admin action');
-}
 
 function businessFilter(filter: z.infer<typeof businessQuery>['filter'], now: Date): Record<string, unknown> {
   switch (filter) {
@@ -115,6 +77,11 @@ function businessFilter(filter: z.infer<typeof businessQuery>['filter'], now: Da
       return { paidUntil: { $ne: null, $lt: now } };
     case 'unpublished':
       return { published: false };
+    // The windows billing/renewals.ts reminds in.
+    case 'renewal_due':
+      return { paidUntil: { $gt: now, $lte: new Date(now.getTime() + 5 * DAY_MS) } };
+    case 'in_grace':
+      return { paidUntil: { $gte: new Date(now.getTime() - 7 * DAY_MS), $lte: now } };
     default:
       return {};
   }
@@ -137,7 +104,7 @@ async function ownersOf(businessIds: string[]) {
 }
 
 const BUSINESS_LIST_FIELDS =
-  'name slug category city plan trialEndsAt paidUntil published listingRemoved whatsapp.status whatsapp.lastStatusChange createdAt';
+  'name slug category city plan trialEndsAt paidUntil renewalReminders published listingRemoved whatsapp.status whatsapp.phone whatsapp.lastStatusChange createdAt';
 
 type BusinessDoc = {
   _id: unknown;
@@ -148,9 +115,10 @@ type BusinessDoc = {
   plan?: string | null;
   trialEndsAt?: Date | null;
   paidUntil?: Date | null;
+  renewalReminders?: { due?: Date | null; grace?: Date | null } | null;
   published?: boolean;
   listingRemoved?: { at: Date; reason: string } | null;
-  whatsapp?: { status?: string; lastStatusChange?: Date } | null;
+  whatsapp?: { status?: string; phone?: string | null; lastStatusChange?: Date } | null;
   createdAt?: Date;
 };
 
@@ -164,10 +132,13 @@ function businessRow(b: BusinessDoc, owner: { email: string; name: string | null
     plan: b.plan ?? null,
     trialEndsAt: b.trialEndsAt ?? null,
     paidUntil: b.paidUntil ?? null,
+    renewalReminders: { due: b.renewalReminders?.due ?? null, grace: b.renewalReminders?.grace ?? null },
     published: b.published ?? false,
     listingRemoved: b.listingRemoved ?? null,
     whatsappStatus: b.whatsapp?.status ?? SESSION_STATUS.CREATED,
     whatsappSince: b.whatsapp?.lastStatusChange ?? null,
+    /** The business's WhatsApp number, for the admin's renewal message. */
+    whatsappPhone: b.whatsapp?.phone ?? null,
     owner: owner ?? null,
     createdAt: b.createdAt ?? null,
   };
@@ -180,14 +151,16 @@ export function createAdminRouter(): Router {
   /** Counts for the overview: what needs attention today. */
   router.get('/overview', async (_req, res) => {
     const now = new Date();
-    const [businesses, whatsappDown, trialsEnding, overdue, lowReviews] = await Promise.all([
+    const [businesses, whatsappDown, trialsEnding, overdue, lowReviews, renewalsDue, inGrace] = await Promise.all([
       Business.countDocuments(),
       Business.countDocuments(businessFilter('whatsapp_down', now)),
       Business.countDocuments(businessFilter('trial_ending', now)),
       Business.countDocuments(businessFilter('overdue', now)),
       Review.countDocuments({ rating: { $lt: 4 }, hiddenByAdmin: null, createdAt: { $gte: new Date(now.getTime() - 7 * DAY_MS) } }),
+      Business.countDocuments(businessFilter('renewal_due', now)),
+      Business.countDocuments(businessFilter('in_grace', now)),
     ]);
-    res.json({ businesses, whatsappDown, trialsEnding, overdue, lowReviewsThisWeek: lowReviews });
+    res.json({ businesses, whatsappDown, trialsEnding, overdue, lowReviewsThisWeek: lowReviews, renewalsDue, inGrace });
   });
 
   router.get('/businesses', async (req, res) => {
@@ -224,13 +197,16 @@ export function createAdminRouter(): Router {
       return;
     }
     const [owners, plan, payments, actions] = await Promise.all([
-      ownersOf([businessId]),
+      ownerRows(businessId),
       planSummary(businessId),
       SubscriptionPayment.find({ businessId }).sort({ receivedAt: -1 }).limit(50).lean(),
       AdminAction.find({ businessId }).sort({ createdAt: -1 }).limit(50).lean(),
     ]);
+    const first = owners[0];
     res.json({
-      business: businessRow(business, owners.get(businessId)),
+      business: businessRow(business, first && { email: first.email, name: first.name }),
+      owners,
+      renewal: business.paidUntil ? { amountMinor: await renewalAmountMinor(businessId, business.plan) } : null,
       plan,
       payments: payments.map(paymentRow),
       actions: actions.map(actionRow),
@@ -410,6 +386,11 @@ export function createAdminRouter(): Router {
       total,
     });
   });
+
+  mountOwnerRoutes(router);
+  mountClientRoutes(router);
+  mountImageRoutes(router);
+  mountReviewRoutes(router);
 
   return router;
 }

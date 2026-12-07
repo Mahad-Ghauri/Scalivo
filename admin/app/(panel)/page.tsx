@@ -8,6 +8,8 @@ export default async function OverviewPage() {
   const tiles = [
     { label: 'WhatsApp not ready', value: o.whatsappDown, href: '/businesses?filter=whatsapp_down', urgent: o.whatsappDown > 0 },
     { label: 'Payment overdue', value: o.overdue, href: '/businesses?filter=overdue', urgent: o.overdue > 0 },
+    { label: 'In grace period', value: o.inGrace, href: '/businesses?filter=in_grace', urgent: o.inGrace > 0 },
+    { label: 'Renewals due in 5 days', value: o.renewalsDue, href: '/businesses?filter=renewal_due', urgent: false },
     { label: 'Trials ending this week', value: o.trialsEnding, href: '/businesses?filter=trial_ending', urgent: false },
     { label: 'Low ratings this week', value: o.lowReviewsThisWeek, href: '/reviews', urgent: false },
     { label: 'Businesses', value: o.businesses, href: '/businesses', urgent: false },

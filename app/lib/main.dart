@@ -9,6 +9,7 @@ import 'screens/qr_screen.dart';
 import 'screens/appointments_screen.dart';
 import 'screens/follow_ups_screen.dart';
 import 'screens/briefings_screen.dart';
+import 'screens/plan_screen.dart';
 import 'screens/splash_screen.dart';
 import 'state/auth_controller.dart';
 import 'theme.dart';
@@ -91,7 +92,7 @@ class _RootState extends State<_Root> {
   void _onNotificationTap(String route) {
     if (!mounted || route.length > 200) return;
     final uri = Uri.tryParse(route);
-    if (uri == null || uri.hasScheme || uri.hasAuthority || uri.hasFragment || !['/qr', '/briefings', '/appointments', '/follow-ups'].contains(uri.path)) return;
+    if (uri == null || uri.hasScheme || uri.hasAuthority || uri.hasFragment || !kPushRoutes.contains(uri.path)) return;
     try {
       if (uri.queryParametersAll.entries.any((e) => e.key != 'businessId' || e.value.length != 1 || !RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(e.value.single))) return;
     } on FormatException { return; }
@@ -120,10 +121,16 @@ class _RootState extends State<_Root> {
           '/appointments' => const AppointmentsScreen(),
           // A lapsed follow-up's push: straight to the people to call.
           '/follow-ups' => const FollowUpsScreen(initialFilter: 'lapsed'),
+          // A renewal reminder: the plan, what it costs and how to pay.
+          '/plan' => const PlanScreen(),
           _ => const BriefingsScreen(),
         },
       ));
     });
+    // A post-frame callback does not ask for a frame. On an idle screen a
+    // notification tapped while the app is open would otherwise wait for
+    // something else to repaint before it navigated.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _authChanged() {

@@ -9,7 +9,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { env } from '../src/config/env.js';
 import { signToken, verifyToken } from '../src/auth/jwt.js';
 import { securityHeaders } from '../src/http/headers.js';
-import { createAuthRouter, hashPassword } from '../src/auth/routes.js';
+import { hashPassword } from '../src/auth/passwords.js';
+import { createAuthRouter } from '../src/auth/routes.js';
 import { Business } from '../src/models/Business.js';
 import { User } from '../src/models/User.js';
 import { infraReady } from './infra.js';

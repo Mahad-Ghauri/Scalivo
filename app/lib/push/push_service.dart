@@ -32,7 +32,19 @@ abstract final class PushChannels {
   /// pings with it; sharing one with the alarm would be unforgivable.
   static const briefings = 'scalivo.briefings';
   static const briefingsName = 'Daily summary';
+
+  /// Subscription renewal and payment reminders from Scalivo.
+  ///
+  /// Its own channel for both directions: muting booking pings must not also
+  /// mute "your payment is due", and a reminder that can wait a day must never
+  /// ring like the WhatsApp-down alarm. Default importance, no sound override.
+  static const account = 'scalivo.account';
+  static const accountName = 'Account and billing';
 }
+
+/// The only paths a notification may open. Anything else is ignored, so a
+/// push payload can never send the owner somewhere arbitrary.
+const kPushRoutes = ['/qr', '/briefings', '/appointments', '/follow-ups', '/plan'];
 
 /// Data-payload key the backend sets so the app knows where to send someone.
 ///
@@ -144,7 +156,7 @@ class PushService {
   static String? notificationRoute(Map<String, dynamic> data) {
     final route = data[kPushRoute];
     final businessId = data['businessId'];
-    if (route is! String || !['/qr', '/briefings', '/appointments', '/follow-ups'].contains(route)) return null;
+    if (route is! String || !kPushRoutes.contains(route)) return null;
     if (businessId == null) return route;
     if (businessId is! String || !RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(businessId)) return null;
     return Uri(path: route, queryParameters: {'businessId': businessId}).toString();
@@ -183,7 +195,7 @@ class PushService {
     }());
   }
 
-  /// Creates the three channels above. Android needs them to exist before the
+  /// Creates the channels above. Android needs them to exist before the
   /// first notification arrives, or it silently uses a default channel — and a
   /// default channel is one the owner can mute along with everything else.
   Future<void> ensureChannels() async {
@@ -234,6 +246,15 @@ class PushService {
           importance: Importance.defaultImportance,
         ),
       );
+
+      await android.createNotificationChannel(
+        const AndroidNotificationChannel(
+          PushChannels.account,
+          PushChannels.accountName,
+          description: 'Reminders when your Scalivo subscription is due or overdue.',
+          importance: Importance.defaultImportance,
+        ),
+      );
     } catch (err) {
       debugPrint('[push] could not create channels');
     }
@@ -256,6 +277,7 @@ class PushService {
     final name = switch (channel) {
       PushChannels.sessionHealth => PushChannels.sessionHealthName,
       PushChannels.briefings => PushChannels.briefingsName,
+      PushChannels.account => PushChannels.accountName,
       _ => PushChannels.bookingsName,
     };
 

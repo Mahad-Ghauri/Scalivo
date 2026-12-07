@@ -13,7 +13,18 @@ vi.mock('next/navigation', () => ({
 }));
 
 const { ApiError } = await import('@/lib/api');
-const { changePlan, hideReview, recordPayment, setListing, signIn } = await import('@/lib/actions');
+const {
+  changePlan,
+  hideReview,
+  issuePasswordLink,
+  mergeCustomers,
+  recordPayment,
+  setListing,
+  setOwnerAccess,
+  signIn,
+  takeDownImage,
+  transferOwnership,
+} = await import('@/lib/actions');
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData();
@@ -161,5 +172,81 @@ describe('moderation', () => {
   it('lets unexpected failures reach the error page', async () => {
     api.adminApi.mockRejectedValue(new TypeError('fetch failed'));
     await expect(hideReview('r1', {}, form({ reason: 'Abusive language' }))).rejects.toThrow('fetch failed');
+  });
+});
+
+describe('owner accounts', () => {
+  const link = { url: 'http://web.test/reset-password#token=abc', expiresAt: new Date('2026-12-07T10:00:00Z') };
+
+  it('returns the password link once, for the form to show', async () => {
+    api.adminApi.mockResolvedValue(link);
+    const state = await issuePasswordLink('b1', 'u1', {}, form({ reason: 'Owner asked, number verified' }));
+    expect(api.adminApi).toHaveBeenCalledWith('/admin/businesses/b1/owners/u1/password-link', expect.anything(), {
+      method: 'POST',
+      body: { reason: 'Owner asked, number verified' },
+    });
+    expect(state).toMatchObject({ ok: true, link: { url: link.url, expiresAt: '2026-12-07T10:00:00.000Z' } });
+  });
+
+  it('disables and re-enables with a reason', async () => {
+    expect((await setOwnerAccess('b1', 'u1', true, {}, form({ reason: '' }))).fields?.reason).toBeTruthy();
+    expect(api.adminApi).not.toHaveBeenCalled();
+    const state = await setOwnerAccess('b1', 'u1', true, {}, form({ reason: 'Fraud report confirmed' }));
+    expect(state.message).toMatch(/signed out everywhere/);
+    expect(api.adminApi).toHaveBeenCalledWith('/admin/businesses/b1/owners/u1/access', expect.anything(), {
+      method: 'PUT',
+      body: { disabled: true, reason: 'Fraud report confirmed' },
+    });
+  });
+
+  it('transfers ownership, showing a setup link only for a new account', async () => {
+    api.adminApi.mockResolvedValue({ owners: [], setupLink: link });
+    const created = await transferOwnership('b1', {}, form({ email: 'new@example.test', name: '', reason: 'Sold, letter on file' }));
+    expect(api.adminApi).toHaveBeenCalledWith('/admin/businesses/b1/owner', expect.anything(), {
+      method: 'POST',
+      body: { email: 'new@example.test', reason: 'Sold, letter on file' },
+    });
+    expect(created.link?.url).toBe(link.url);
+
+    api.adminApi.mockResolvedValue({ owners: [], setupLink: null });
+    const existing = await transferOwnership('b1', {}, form({ email: 'old@example.test', reason: 'Sold, letter on file' }));
+    expect(existing.link).toBeUndefined();
+  });
+
+  it('shows the API’s refusal on the email field', async () => {
+    api.adminApi.mockRejectedValue(new ApiError(409, 'That account is disabled', { email: 'That account is disabled' }));
+    const state = await transferOwnership('b1', {}, form({ email: 'x@example.test', reason: 'Sold, letter on file' }));
+    expect(state.fields?.email).toBe('That account is disabled');
+  });
+});
+
+describe('tenant data', () => {
+  const keep = 'a'.repeat(24);
+  const dupe = 'b'.repeat(24);
+
+  it('merges two different customers', async () => {
+    api.adminApi.mockResolvedValue({ moved: { bookings: 3, reviews: 1 } });
+    const state = await mergeCustomers('b1', {}, form({ keepClientId: keep, mergeClientId: dupe, reason: 'Same person' }));
+    expect(state.message).toBe('Merged. Moved 3 bookings and 1 review.');
+    expect(api.adminApi).toHaveBeenCalledWith('/admin/businesses/b1/clients/merge', expect.anything(), {
+      method: 'POST',
+      body: { keepClientId: keep, mergeClientId: dupe, reason: 'Same person' },
+    });
+  });
+
+  it('asks for both customers, and two different ones', async () => {
+    expect((await mergeCustomers('b1', {}, form({ keepClientId: keep, reason: 'Same person' }))).fields?.mergeClientId).toBe('Pick a customer');
+    const same = await mergeCustomers('b1', {}, form({ keepClientId: keep, mergeClientId: keep, reason: 'Same person' }));
+    expect(same.fields?.mergeClientId).toBe('Pick two different customers');
+    expect(api.adminApi).not.toHaveBeenCalled();
+  });
+
+  it('takes an image down with a reason', async () => {
+    const state = await takeDownImage('b1', 'img/1', {}, form({ reason: 'Not their photo' }));
+    expect(state.ok).toBe(true);
+    expect(api.adminApi).toHaveBeenCalledWith('/admin/businesses/b1/images/img%2F1/takedown', expect.anything(), {
+      method: 'POST',
+      body: { reason: 'Not their photo' },
+    });
   });
 });

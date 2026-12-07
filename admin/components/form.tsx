@@ -7,28 +7,31 @@ import type { FormState } from '@/lib/form-state';
 const control =
   'mt-1 block w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-teal focus:ring-2 focus:ring-teal/20';
 
+/** `id` defaults to `name`; pass one when the same field appears twice on a page. */
 export function Field({
   label,
   name,
+  id = name,
   error,
   children,
   hint,
 }: {
   label: string;
   name: string;
+  id?: string | undefined;
   error?: string | undefined;
   hint?: string | undefined;
   children?: ReactNode;
 }) {
   return (
     <div>
-      <label htmlFor={name} className="block text-sm font-medium">
+      <label htmlFor={id} className="block text-sm font-medium">
         {label}
       </label>
       {children}
       {hint && !error && <p className="mt-1 text-xs text-slate">{hint}</p>}
       {error && (
-        <p id={`${name}-error`} className="mt-1 text-xs text-bad">
+        <p id={`${id}-error`} className="mt-1 text-xs text-bad">
           {error}
         </p>
       )}

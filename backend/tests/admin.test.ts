@@ -148,12 +148,39 @@ describe.skipIf(!ready)('admin API', () => {
       ['whatsapp_down', 'a', 'b'],
       ['trial_ending', 'a', 'b'],
       ['overdue', 'b', 'a'],
+      ['in_grace', 'b', 'a'],
     ])('filters by %s', async (filter, included, excluded) => {
       const r = await call(`/admin/businesses?filter=${filter}&q=${stamp}`);
       const ids = (r.json.businesses as { id: string }[]).map((b) => b.id);
       const id = (which: string) => (which === 'a' ? businessId : otherId);
       expect(ids).toContain(id(included));
       expect(ids).not.toContain(id(excluded));
+    });
+
+    it('filters renewals due in the next 5 days, and shows the renewal fields', async () => {
+      const paidUntil = new Date(Date.now() + 3 * DAY);
+      await Business.updateOne(
+        { _id: businessId },
+        { $set: { paidUntil, 'renewalReminders.due': paidUntil, 'whatsapp.phone': '923001234567' } },
+      );
+      try {
+        const r = await call(`/admin/businesses?filter=renewal_due&q=${stamp}`);
+        const rows = r.json.businesses as Record<string, unknown>[];
+        expect(rows.map((b) => b.id)).toEqual([businessId]);
+        expect(rows[0]).toMatchObject({
+          whatsappPhone: '923001234567',
+          renewalReminders: { due: paidUntil.toISOString(), grace: null },
+        });
+
+        const detail = await call(`/admin/businesses/${businessId}`);
+        // No payment recorded for it, so the Growth list price.
+        expect(detail.json.renewal).toEqual({ amountMinor: 399_900 });
+      } finally {
+        await Business.updateOne(
+          { _id: businessId },
+          { $set: { paidUntil: null, renewalReminders: { due: null, grace: null }, 'whatsapp.phone': null } },
+        );
+      }
     });
 
     it('treats the search text literally', async () => {
@@ -173,15 +200,19 @@ describe.skipIf(!ready)('admin API', () => {
       expect(r.json.plan).toMatchObject({ plan: 'growth' });
       expect(Array.isArray(r.json.payments)).toBe(true);
       expect(Array.isArray(r.json.actions)).toBe(true);
+      // No paid period yet: nothing to renew.
+      expect(r.json.renewal).toBeNull();
+      expect(r.json.business).toMatchObject({ whatsappPhone: null, renewalReminders: { due: null, grace: null } });
     });
 
     it('counts what needs attention', async () => {
       const r = await call('/admin/overview');
       expect(r.status).toBe(200);
-      for (const key of ['businesses', 'whatsappDown', 'trialsEnding', 'overdue', 'lowReviewsThisWeek']) {
+      for (const key of ['businesses', 'whatsappDown', 'trialsEnding', 'overdue', 'lowReviewsThisWeek', 'renewalsDue', 'inGrace']) {
         expect(typeof r.json[key]).toBe('number');
       }
       expect(r.json.whatsappDown as number).toBeGreaterThanOrEqual(1);
+      expect(r.json.inGrace as number).toBeGreaterThanOrEqual(1);
     });
   });
 

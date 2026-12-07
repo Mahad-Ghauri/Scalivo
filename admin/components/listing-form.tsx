@@ -9,8 +9,8 @@ export function ListingForm({ businessId, removed }: { businessId: string; remov
   const [state, action] = useActionState(setListing.bind(null, businessId, !removed), idle);
   return (
     <form action={action} className="space-y-3" noValidate>
-      <Field label="Reason" name="reason" error={state.fields?.reason}>
-        <Input name="reason" error={state.fields?.reason} />
+      <Field label="Reason" name="reason" id="listing-reason" error={state.fields?.reason}>
+        <Input name="reason" id="listing-reason" error={state.fields?.reason} />
       </Field>
       <div className="flex items-center gap-4">
         <Submit tone={removed ? 'primary' : 'danger'}>{removed ? 'Restore listing' : 'Remove listing'}</Submit>

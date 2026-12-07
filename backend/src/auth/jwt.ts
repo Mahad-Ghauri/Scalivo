@@ -13,6 +13,8 @@ export interface AuthToken {
   userId: string;
   role: UserRole;
   businessIds: string[];
+  /** User.tokenVersion when the token was issued. Absent on older tokens, which means 0. */
+  tokenVersion: number;
 }
 
 const TTL = '7d';
@@ -26,15 +28,14 @@ const TTL = '7d';
  * jsonwebtoken already refuses `alg: none`, which is the famous version of this
  * bug; pinning is what stops the next one being our problem.
  *
- * Note what this does NOT fix: `businessIds` is a claim, so a token stays valid
- * for its full seven days even after an owner is removed from a business. There
- * is no revocation list. docs/data-handling.md records it as an accepted risk
- * and what it would cost to close.
+ * Revocation is not here: `tokenVersion` is a claim like any other, and
+ * requireAuth compares it with the user's current one (auth/sessions.ts).
  */
 const ALGORITHM = 'HS256' as const;
 
-export function signToken(payload: AuthToken): string {
-  return jwt.sign(payload, env.JWT_SECRET, { expiresIn: TTL, algorithm: ALGORITHM });
+/** `tokenVersion` defaults to 0, the version every user starts at. */
+export function signToken(payload: Omit<AuthToken, 'tokenVersion'> & { tokenVersion?: number | undefined }): string {
+  return jwt.sign({ ...payload, tokenVersion: payload.tokenVersion ?? 0 }, env.JWT_SECRET, { expiresIn: TTL, algorithm: ALGORITHM });
 }
 
 /** Throws on a tampered, expired, or wrong-secret token. */
@@ -49,5 +50,6 @@ export function verifyToken(token: string): AuthToken {
     userId: decoded.userId,
     role: decoded.role,
     businessIds: decoded.businessIds ?? [],
+    tokenVersion: decoded.tokenVersion ?? 0,
   };
 }

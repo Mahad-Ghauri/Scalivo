@@ -6,7 +6,16 @@ import { z } from 'zod';
 import { ApiError, adminApi, login } from './api';
 import type { FormState } from './form-state';
 import { parseRupees } from './format';
-import { PAYMENT_METHODS, PLANS, noContent, paymentSchema, planSummarySchema } from './schemas';
+import {
+  PAYMENT_METHODS,
+  PLANS,
+  mergeResultSchema,
+  noContent,
+  passwordLinkSchema,
+  paymentSchema,
+  planSummarySchema,
+  transferSchema,
+} from './schemas';
 import { endSession, startSession } from './session';
 
 /** Field errors as the form shows them: the first message per field. */
@@ -169,4 +178,123 @@ export async function hideReview(reviewId: string, _prev: FormState, form: FormD
   }
   revalidatePath('/reviews');
   return { ok: true, message: 'Review hidden.' };
+}
+
+/* ── owner accounts ── */
+
+const ownerPath = (businessId: string, userId: string) =>
+  `/admin/businesses/${encodeURIComponent(businessId)}/owners/${encodeURIComponent(userId)}`;
+
+const asLink = (link: { url: string; expiresAt: Date }) => ({ url: link.url, expiresAt: link.expiresAt.toISOString() });
+
+export async function issuePasswordLink(
+  businessId: string,
+  userId: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const parsed = z.object({ reason }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+  let link;
+  try {
+    link = await adminApi(`${ownerPath(businessId, userId)}/password-link`, passwordLinkSchema, {
+      method: 'POST',
+      body: { reason: parsed.data.reason },
+    });
+  } catch (error) {
+    return fromApi(error);
+  }
+  revalidatePath(`/businesses/${businessId}`);
+  return { ok: true, message: 'Link ready. It is shown only once.', link: asLink(link) };
+}
+
+export async function setOwnerAccess(
+  businessId: string,
+  userId: string,
+  disabled: boolean,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const parsed = z.object({ reason }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+  try {
+    await adminApi(`${ownerPath(businessId, userId)}/access`, noContent, {
+      method: 'PUT',
+      body: { disabled, reason: parsed.data.reason },
+    });
+  } catch (error) {
+    return fromApi(error);
+  }
+  revalidatePath(`/businesses/${businessId}`);
+  return { ok: true, message: disabled ? 'Account disabled and signed out everywhere.' : 'Account re-enabled.' };
+}
+
+const transferForm = z.object({
+  email: z.string().trim().email('Enter the new owner’s email'),
+  name: z.string().trim().max(100).optional(),
+  reason,
+});
+
+export async function transferOwnership(businessId: string, _prev: FormState, form: FormData): Promise<FormState> {
+  const parsed = transferForm.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+  const { email, name, reason: why } = parsed.data;
+  let result;
+  try {
+    result = await adminApi(`/admin/businesses/${encodeURIComponent(businessId)}/owner`, transferSchema, {
+      method: 'POST',
+      body: { email, reason: why, ...(name && { name }) },
+    });
+  } catch (error) {
+    return fromApi(error);
+  }
+  revalidatePath(`/businesses/${businessId}`);
+  return result.setupLink
+    ? { ok: true, message: 'Ownership transferred to a new account. Send them this link to set a password.', link: asLink(result.setupLink) }
+    : { ok: true, message: 'Ownership transferred. They will be asked to sign in again.' };
+}
+
+/* ── tenant data ── */
+
+const clientId = z.string({ required_error: 'Pick a customer' }).regex(/^[0-9a-f]{24}$/i, 'Pick a customer');
+
+export async function mergeCustomers(businessId: string, _prev: FormState, form: FormData): Promise<FormState> {
+  const parsed = z
+    .object({ keepClientId: clientId, mergeClientId: clientId, reason })
+    .refine((v) => v.keepClientId !== v.mergeClientId, { message: 'Pick two different customers', path: ['mergeClientId'] })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+  let result;
+  try {
+    result = await adminApi(`/admin/businesses/${encodeURIComponent(businessId)}/clients/merge`, mergeResultSchema, {
+      method: 'POST',
+      body: parsed.data,
+    });
+  } catch (error) {
+    return fromApi(error);
+  }
+  revalidatePath(`/businesses/${businessId}/customers`);
+  const { bookings = 0, reviews = 0 } = result.moved;
+  return { ok: true, message: `Merged. Moved ${bookings} booking${bookings === 1 ? '' : 's'} and ${reviews} review${reviews === 1 ? '' : 's'}.` };
+}
+
+export async function takeDownImage(
+  businessId: string,
+  imageId: string,
+  _prev: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const parsed = z.object({ reason }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+  try {
+    await adminApi(
+      `/admin/businesses/${encodeURIComponent(businessId)}/images/${encodeURIComponent(imageId)}/takedown`,
+      noContent,
+      { method: 'POST', body: { reason: parsed.data.reason } },
+    );
+  } catch (error) {
+    return fromApi(error);
+  }
+  revalidatePath(`/businesses/${businessId}/images`);
+  return { ok: true, message: 'Image taken down.' };
 }

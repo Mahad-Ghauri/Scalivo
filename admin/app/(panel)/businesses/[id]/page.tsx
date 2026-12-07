@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ListingForm } from '@/components/listing-form';
+import { OwnerAccessForm, PasswordLinkForm, TransferForm } from '@/components/owner-forms';
 import { PaymentForm } from '@/components/payment-form';
 import { PlanForm } from '@/components/plan-form';
 import { Badge, Card, Empty, PageHeader, Table, Td } from '@/components/ui';
 import { ApiError, adminApi } from '@/lib/api';
 import { ACTION_LABEL, METHOD_LABEL, date, dateTime, money, planLabel, relativeDays, whatsappTone } from '@/lib/format';
-import { businessDetailSchema } from '@/lib/schemas';
+import { graceEnds, renewalMessage, whatsappLink } from '@/lib/renewal';
+import { type Business, businessDetailSchema } from '@/lib/schemas';
 
 export const metadata: Metadata = { title: 'Business' };
 
@@ -22,7 +24,7 @@ async function load(id: string) {
 
 export default async function BusinessPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { business: b, plan, payments, actions } = await load(id);
+  const { business: b, owners, renewal, plan, payments, actions } = await load(id);
 
   return (
     <>
@@ -38,7 +40,6 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
       <div className="grid gap-5 lg:grid-cols-3">
         <Card title="Account" className="lg:col-span-1">
           <dl className="space-y-2 text-sm">
-            <Row label="Owner">{b.owner ? `${b.owner.name ?? ''} ${b.owner.email}`.trim() : 'None'}</Row>
             <Row label="Plan">{planLabel(b.plan)}</Row>
             <Row label="Trial ends">{b.trialEndsAt ? `${date(b.trialEndsAt)} (${relativeDays(b.trialEndsAt)})` : '—'}</Row>
             <Row label="Paid until">{b.paidUntil ? `${date(b.paidUntil)} (${relativeDays(b.paidUntil)})` : 'Never paid'}</Row>
@@ -63,6 +64,12 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           </p>
           <PaymentForm businessId={b.id} />
         </Card>
+
+        {b.paidUntil && (
+          <Card title="Renewal" className="lg:col-span-3">
+            <RenewalPanel business={b} paidUntil={b.paidUntil} amountMinor={renewal?.amountMinor ?? null} />
+          </Card>
+        )}
 
         <Card title="Payments" className="lg:col-span-2">
           {payments.length === 0 ? (
@@ -98,6 +105,58 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
           <ListingForm businessId={b.id} removed={b.listingRemoved !== null} />
         </Card>
 
+        <Card title="Owners" className="lg:col-span-3">
+          {owners.length === 0 ? (
+            <Empty>No owner account. Transfer ownership below to give it one.</Empty>
+          ) : (
+            <ul className="divide-y divide-line">
+              {owners.map((o) => (
+                <li key={o.id} className="grid gap-5 py-4 first:pt-0 last:pb-0 lg:grid-cols-[14rem_1fr_1fr]">
+                  <div className="text-sm">
+                    <p className="font-medium">{o.name ?? 'No name'}</p>
+                    <p className="text-slate">{o.email}</p>
+                    <p className="mt-1">
+                      {o.disabled ? (
+                        <Badge tone="bad">Disabled {date(o.disabled.at)}</Badge>
+                      ) : (
+                        <Badge tone="good">Active</Badge>
+                      )}
+                    </p>
+                    {o.disabled && <p className="mt-1 text-xs text-slate">{o.disabled.reason}</p>}
+                  </div>
+                  <PasswordLinkForm businessId={b.id} ownerId={o.id} />
+                  <OwnerAccessForm businessId={b.id} ownerId={o.id} disabled={o.disabled !== null} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Transfer ownership" className="lg:col-span-2">
+          <p className="mb-4 text-sm text-slate">
+            Only with written consent from the current owner, or proof the business was sold. The current owner loses
+            access at once.
+          </p>
+          <TransferForm businessId={b.id} />
+        </Card>
+
+        <Card title="Customers and images">
+          <ul className="space-y-3 text-sm">
+            <li>
+              <Link href={`/businesses/${b.id}/customers`} className="font-medium text-teal hover:underline">
+                Merge duplicate customers →
+              </Link>
+              <p className="text-slate">When one person has two records, usually from a second number.</p>
+            </li>
+            <li>
+              <Link href={`/businesses/${b.id}/images`} className="font-medium text-teal hover:underline">
+                Review images →
+              </Link>
+              <p className="text-slate">Take down a photo that is offensive, someone else’s, or shows a person without consent.</p>
+            </li>
+          </ul>
+        </Card>
+
         <Card title="Admin actions on this business" className="lg:col-span-3">
           {actions.length === 0 ? (
             <Empty>No admin actions yet.</Empty>
@@ -123,6 +182,49 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
     <div className="grid grid-cols-[8rem_1fr] gap-2">
       <dt className="text-slate">{label}</dt>
       <dd>{children}</dd>
+    </div>
+  );
+}
+
+/** Whether an automatic push went out for this paid period. */
+const sentFor = (sent: Date | null | undefined, paidUntil: Date) => sent?.getTime() === paidUntil.getTime();
+
+function RenewalPanel({ business: b, paidUntil, amountMinor }: { business: Business; paidUntil: Date; amountMinor: number | null }) {
+  const now = new Date();
+  const overdue = paidUntil.getTime() <= now.getTime();
+  const link = whatsappLink(
+    b.whatsappPhone,
+    renewalMessage({ businessName: b.name, planLabel: planLabel(b.plan), amountMinor, paidUntil, now }),
+  );
+  const reminders = b.renewalReminders;
+  return (
+    <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-start">
+      <dl className="space-y-2 text-sm">
+        <Row label="Paid until">
+          {date(paidUntil)} ({relativeDays(paidUntil, now)}){' '}
+          {overdue && <Badge tone="bad">Grace period until {date(graceEnds(paidUntil))}</Badge>}
+        </Row>
+        <Row label="Amount">{amountMinor === null ? '—' : money(amountMinor)}</Row>
+        <Row label="App reminders">
+          5 days before: {sentFor(reminders?.due, paidUntil) ? 'sent' : 'not yet'} · Grace period:{' '}
+          {sentFor(reminders?.grace, paidUntil) ? 'sent' : 'not yet'}
+        </Row>
+      </dl>
+      <div className="text-sm">
+        {link ? (
+          <a
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex rounded-lg bg-forest px-4 py-2 font-semibold text-white hover:bg-teal"
+          >
+            Message owner on WhatsApp
+          </a>
+        ) : (
+          <p className="text-slate">The business&rsquo;s WhatsApp number is unknown. Remind the owner another way.</p>
+        )}
+        <p className="mt-2 max-w-xs text-xs text-slate">Opens WhatsApp with the reminder typed in. Check it, then send.</p>
+      </div>
     </div>
   );
 }

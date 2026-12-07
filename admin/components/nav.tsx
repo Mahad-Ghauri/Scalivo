@@ -8,6 +8,7 @@ export const NAV_ITEMS = [
   { href: '/businesses', label: 'Businesses' },
   { href: '/payments', label: 'Payments' },
   { href: '/reviews', label: 'Reviews' },
+  { href: '/review', label: 'Weekly review' },
   { href: '/audit', label: 'Audit log' },
 ] as const;
 

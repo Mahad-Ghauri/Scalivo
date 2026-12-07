@@ -33,6 +33,12 @@ export const PUSH_CHANNEL = {
    * would make the daily briefing the thing that hides "customers cannot book".
    */
   BRIEFING: 'scalivo.briefings',
+  /**
+   * Scalivo's own messages to the owner: renewal reminders (billing/renewals.ts).
+   * Its own channel because it is neither a booking nor an alarm, and an owner
+   * who silences the daily summary must still hear that a payment is due.
+   */
+  ACCOUNT: 'scalivo.account',
 } as const;
 
 let app: App | null = null;

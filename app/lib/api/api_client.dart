@@ -1497,6 +1497,17 @@ class ApiClient {
       final fields = (rawFields as Map<String, dynamic>? ?? const {}).map(
         (k, v) => MapEntry(k, v.toString()),
       );
+      // Right password, but Scalivo disabled the account. The server's
+      // wording says who to contact; it is only sent after the password matched.
+      // Not `unauthorized`: the sign-in banner would add "check your details",
+      // and the details were right.
+      if (response.statusCode == 403 && path == '/auth/login') {
+        throw ApiException(
+          ApiErrorKind.conflict,
+          serverMessage as String? ??
+              'This account has been disabled. Contact Scalivo support.',
+        );
+      }
       throw _errorFor(response.statusCode, fields, serverMessage as String?);
     }
 

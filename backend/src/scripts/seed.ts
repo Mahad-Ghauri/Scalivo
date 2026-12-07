@@ -12,7 +12,7 @@ import { recomputeProfile } from '../crm/profile.js';
 import { BlockedTime } from '../models/BlockedTime.js';
 import { User } from '../models/User.js';
 import { Review } from '../models/Review.js';
-import { hashPassword } from '../auth/routes.js';
+import { hashPassword } from '../auth/passwords.js';
 import { seedPhone } from '../messaging/test-numbers.js';
 import { occupiedSlots, toBusinessLocal, wallClockToUtc } from '../lib/time.js';
 

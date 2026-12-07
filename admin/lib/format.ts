@@ -52,6 +52,8 @@ export const FILTER_LABEL: Record<string, string> = {
   all: 'All',
   whatsapp_down: 'WhatsApp not ready',
   trial_ending: 'Trial ending this week',
+  renewal_due: 'Renewal due in 5 days',
+  in_grace: 'In grace period',
   overdue: 'Payment overdue',
   unpublished: 'Not published',
 };
@@ -63,6 +65,12 @@ export const ACTION_LABEL: Record<string, string> = {
   'listing.remove': 'Removed listing',
   'listing.restore': 'Restored listing',
   'review.hide': 'Hid review',
+  'owner.password_link': 'Sent password link',
+  'owner.disable': 'Disabled owner account',
+  'owner.enable': 'Re-enabled owner account',
+  'owner.transfer': 'Transferred ownership',
+  'clients.merge': 'Merged customers',
+  'image.takedown': 'Took down image',
 };
 
 export function whatsappTone(status: string): 'good' | 'warn' | 'bad' {

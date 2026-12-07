@@ -17,6 +17,7 @@ import { env } from '../config/env.js';
 import { fieldErrors, param } from '../http/params.js';
 import { TOO_MANY, rateLimit, safely } from '../http/guards.js';
 import { createMeRouter } from '../me/routes.js';
+import { redeemPasswordLink } from '../auth/passwords.js';
 import { getSequenceAvailability } from '../bookings/sequence.js';
 import { getAvailability } from '../bookings/availability.js';
 import { holdSlot } from '../bookings/create.js';
@@ -186,6 +187,36 @@ export function createPublicRouter(redis: Redis, provider: MessagingProvider): R
 
   // Mounted inside this router so it picks up `cors` above, and nothing else.
   router.use('/me', createMeRouter(redis, provider));
+
+  /**
+   * Redeems a one-time password link a Scalivo admin sent (auth/passwords.ts),
+   * from the web's /reset-password page. Here rather than under /auth for this
+   * router's CORS allowlist. Ends every session the owner had.
+   */
+  router.post(
+    '/password-reset',
+    rateLimit(redis, 'password-reset', 10, 15 * 60),
+    json,
+    safely(async (req, res) => {
+      const parsed = z
+        .object({
+          // 32 random bytes, base64url.
+          token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+          // Registration's rule.
+          password: z.string().min(8).max(200),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'invalid request', fields: fieldErrors(parsed.error) });
+        return;
+      }
+      if (!(await redeemPasswordLink(parsed.data.token, parsed.data.password))) {
+        res.status(410).json({ error: 'This link has expired or was already used. Ask Scalivo support for a new one.' });
+        return;
+      }
+      res.status(204).end();
+    }),
+  );
 
   router.post(
     '/businesses/:slug/verification',

@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { type AuthToken, verifyToken } from './jwt.js';
+import { sessionIsCurrent } from './sessions.js';
 
 /**
  * Multi-tenancy is enforced here or not at all.
@@ -10,19 +11,27 @@ import { type AuthToken, verifyToken } from './jwt.js';
  * touches the database, not after.
  */
 
-export function requireAuth(req: Request, res: Response, next: NextFunction): void {
+export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const header = req.get('Authorization');
   if (!header?.startsWith('Bearer ')) {
     res.status(401).json({ error: 'missing bearer token' });
     return;
   }
 
+  let auth: AuthToken;
   try {
-    res.locals.auth = verifyToken(header.slice('Bearer '.length));
-    next();
+    auth = verifyToken(header.slice('Bearer '.length));
   } catch {
     res.status(401).json({ error: 'invalid token' });
+    return;
   }
+  // A revoked session gets the same answer as an expired one: log in again.
+  if (!(await sessionIsCurrent(auth))) {
+    res.status(401).json({ error: 'invalid token' });
+    return;
+  }
+  res.locals.auth = auth;
+  next();
 }
 
 export function getAuth(res: Response): AuthToken {

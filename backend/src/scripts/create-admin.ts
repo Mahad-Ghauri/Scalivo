@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { hashPassword } from '../auth/routes.js';
+import { hashPassword } from '../auth/passwords.js';
 import { env } from '../config/env.js';
 import { User } from '../models/User.js';
 

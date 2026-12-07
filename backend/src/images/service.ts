@@ -178,6 +178,41 @@ export async function removeGalleryImage(
   return true;
 }
 
+/**
+ * A Scalivo admin's takedown (admin/ADMIN_RESPONSIBILITIES.md): unlinks one
+ * active image from wherever it is shown, then deletes its files. A slot is
+ * cleared only while it still shows this image, so a takedown can never
+ * remove a replacement the owner uploaded since. False when this business has
+ * no active image with that id. Nothing stops the owner uploading again.
+ */
+export async function takeDownImage(store: ObjectStore, businessId: string, imageId: string): Promise<boolean> {
+  const row = await StoredImage.findOne({ businessId, imageId, status: 'active' }).select('kind targetId').lean();
+  if (!row) return false;
+  const url = store.publicUrl(objectKey(businessId, row.kind, imageId, SPECS[row.kind].primary));
+  switch (row.kind) {
+    case 'gallery':
+      await Business.updateOne({ _id: businessId }, { $pull: { 'profile.gallery': { imageId } } });
+      break;
+    case 'logo':
+    case 'cover': {
+      const field = row.kind === 'logo' ? 'profile.logoUrl' : 'profile.coverUrl';
+      await Business.updateOne({ _id: businessId, [field]: url }, { $set: { [field]: null } });
+      break;
+    }
+    case 'service':
+      await Service.updateOne({ _id: row.targetId, businessId, imageUrl: url }, { $set: { imageUrl: null } });
+      break;
+    case 'staff':
+      await Staff.updateOne(
+        { _id: row.targetId, businessId, avatarUrl: url },
+        { $set: { avatarUrl: null, photoConsentAt: null } },
+      );
+      break;
+  }
+  await release(store, [imageId], businessId);
+  return true;
+}
+
 export async function updateGalleryAlt(businessId: string, imageId: string, alt: string) {
   const result = await Business.updateOne(
     { _id: businessId, 'profile.gallery.imageId': imageId },
