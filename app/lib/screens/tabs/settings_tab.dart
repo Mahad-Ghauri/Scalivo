@@ -12,17 +12,10 @@ import '../services_screen.dart';
 import '../staff_screen.dart';
 import '../resources_screen.dart';
 import '../audit_screen.dart';
-import '../analytics_screen.dart';
-import '../follow_ups_screen.dart';
 import '../photos_screen.dart';
-import '../reviews_screen.dart';
-import '../grow_screen.dart';
-import '../client_import_screen.dart';
-import '../briefings_screen.dart';
-import '../appointments_screen.dart';
 import '../business_profile_screen.dart';
-import '../../state/clients_controller.dart';
 import '../plan_screen.dart';
+import '../../widgets/nav_row.dart';
 
 /// Settings, and specifically the reminder schedule.
 ///
@@ -114,7 +107,7 @@ class _SettingsTabState extends State<SettingsTab> {
         padding: const EdgeInsets.only(bottom: 110),
         children: [
           Text(
-            'Settings',
+            'Business',
             style: TextStyle(
               fontSize:
                   MediaQuery.sizeOf(context).width < 360 &&
@@ -131,138 +124,45 @@ class _SettingsTabState extends State<SettingsTab> {
           const SizedBox(height: 24),
           _catalogueCard(),
           const SizedBox(height: 24),
-          _card(
-            title: 'Your business',
-            child: Column(
-              children: [
-                _navRow(
-                  icon: Icons.workspace_premium_outlined,
-                  label: 'Plan',
-                  detail: auth.business?.plan == 'growth'
-                      ? 'Growth · see usage and upgrade'
-                      : 'Usage, limits and what is included',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const PlanScreen()),
-                  ),
-                ),
-                const Divider(height: 22, color: Sc.divider),
-                _navRow(
-                  icon: Icons.storefront_outlined,
-                  label: 'Business profile',
-                  detail: 'Public listing, location and booking intervals',
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const BusinessProfileScreen(),
-                      ),
-                    );
-                    if (mounted) _load();
-                  },
-                ),
-                const Divider(height: 22, color: Sc.divider),
-                _navRow(
-                  icon: Icons.photo_library_outlined,
-                  label: 'Photos',
-                  detail: 'Logo, cover photo and portfolio',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const PhotosScreen(),
-                    ),
-                  ),
-                ),
-                const Divider(height: 22, color: Sc.divider),
-                _navRow(
-                  icon: Icons.event_note_outlined,
-                  label: 'Appointments',
-                  detail: 'Search and filter your booking history',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const AppointmentsScreen(),
-                    ),
-                  ),
-                ),
-                const Divider(height: 22, color: Sc.divider),
-                _navRow(
-                  icon: Icons.notifications_active_outlined,
-                  label: 'Briefings',
-                  detail: 'Daily summaries, weekly reports and alerts',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const BriefingsScreen(),
-                    ),
-                  ),
-                ),
-                const Divider(height: 22, color: Sc.divider),
-                _navRow(
-                  icon: Icons.insights_outlined,
-                  label: 'Analytics',
-                  detail: 'Revenue, appointments and trends',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const AnalyticsScreen(),
-                    ),
-                  ),
-                ),
-                const Divider(height: 22, color: Sc.divider),
-                _navRow(
-                  icon: Icons.fact_check_outlined,
-                  label: 'Audit log',
-                  detail: 'Everything that happened, who did it, and a PDF',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const AuditScreen(),
-                    ),
-                  ),
-                ),
-                const Divider(height: 22, color: Sc.divider),
-                _navRow(
-                  icon: Icons.event_repeat_rounded,
-                  label: 'Follow-ups',
-                  detail: 'Customers due back, and who needs a call',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const FollowUpsScreen(),
-                    ),
-                  ),
-                ),
-                const Divider(height: 22, color: Sc.divider),
-                _navRow(
-                  icon: Icons.star_outline_rounded,
-                  label: 'Reviews',
-                  detail: 'Customer feedback and private alerts',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const ReviewsScreen(),
-                    ),
-                  ),
-                ),
-                const Divider(height: 22, color: Sc.divider),
-                _navRow(
-                  icon: Icons.trending_up_rounded,
-                  label: 'Grow',
-                  detail: 'Booking links, retention and campaigns',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const GrowScreen()),
-                  ),
-                ),
-                const Divider(height: 22, color: Sc.divider),
-                _navRow(
-                  icon: Icons.upload_file_outlined,
-                  label: 'Import customers',
-                  detail: 'Preview and import a CSV spreadsheet',
-                  onTap: () async {
-                    final clients = context.read<ClientsController>();
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ClientImportScreen(),
-                      ),
-                    );
-                    if (mounted) clients.load();
-                  },
-                ),
-              ],
+          NavSection(title: 'Your business', children: [
+            NavRow(
+              icon: Icons.storefront_outlined,
+              label: 'Business profile',
+              detail: 'Public listing, location and booking intervals',
+              onTap: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const BusinessProfileScreen()),
+                );
+                if (mounted) _load();
+              },
             ),
-          ),
+            NavRow(
+              icon: Icons.photo_library_outlined,
+              label: 'Photos',
+              detail: 'Logo, cover photo and portfolio',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const PhotosScreen()),
+              ),
+            ),
+            NavRow(
+              icon: Icons.workspace_premium_outlined,
+              label: 'Plan',
+              detail: auth.business?.plan == 'growth'
+                  ? 'Growth · see usage and upgrade'
+                  : 'Usage, limits and what is included',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const PlanScreen()),
+              ),
+            ),
+            NavRow(
+              icon: Icons.fact_check_outlined,
+              label: 'Audit log',
+              detail: 'Everything that happened, who did it, and a PDF',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const AuditScreen()),
+              ),
+            ),
+          ]),
           const SizedBox(height: 24),
           _remindersCard(settings),
           const SizedBox(height: 24),
@@ -354,35 +254,28 @@ class _SettingsTabState extends State<SettingsTab> {
   /// knobs: an owner whose calendar is empty is far more likely to be missing one
   /// of these than to have set the wrong notice period.
   Widget _catalogueCard() {
-    return _card(
-      title: 'What you offer',
-      child: Column(
-        children: [
-          _navRow(
-            icon: Icons.local_offer_outlined,
-            label: 'Services',
-            detail: 'Names, length, price and turnaround',
-            onTap: () => _openCatalogue(const ServicesScreen()),
-          ),
-          const Divider(height: 22, color: Sc.divider),
-          _navRow(
-            icon: Icons.badge_outlined,
-            label: 'Staff',
-            detail: 'Who works, on what, and when',
-            onTap: () => _openCatalogue(const StaffScreen()),
-          ),
-          const Divider(height: 22, color: Sc.divider),
-          _navRow(
-            icon: Icons.meeting_room_outlined,
-            label: 'Rooms & equipment',
-            detail: 'Physical capacity and shared equipment',
-            onTap: () => _openCatalogue(
-              ResourcesScreen(controller: context.read<CalendarController>()),
-            ),
-          ),
-        ],
+    return NavSection(title: 'What you offer', children: [
+      NavRow(
+        icon: Icons.local_offer_outlined,
+        label: 'Services',
+        detail: 'Names, length, price and turnaround',
+        onTap: () => _openCatalogue(const ServicesScreen()),
       ),
-    );
+      NavRow(
+        icon: Icons.badge_outlined,
+        label: 'Staff',
+        detail: 'Who works, on what, and when',
+        onTap: () => _openCatalogue(const StaffScreen()),
+      ),
+      NavRow(
+        icon: Icons.meeting_room_outlined,
+        label: 'Rooms & equipment',
+        detail: 'Physical capacity and shared equipment',
+        onTap: () => _openCatalogue(
+          ResourcesScreen(controller: context.read<CalendarController>()),
+        ),
+      ),
+    ]);
   }
 
   /// Opens a catalogue screen and refreshes the diary's cached copy on the way
@@ -398,52 +291,6 @@ class _SettingsTabState extends State<SettingsTab> {
         .push(MaterialPageRoute<void>(builder: (_) => screen));
     if (!mounted) return;
     await context.read<CalendarController>().ensureCatalogue(force: true);
-  }
-
-  Widget _navRow({
-    required IconData icon,
-    required String label,
-    required String detail,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Icon(icon, size: 17, color: Sc.slate),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: Sc.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    detail,
-                    style: const TextStyle(fontSize: 12.5, color: Sc.slate),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: Sc.slateLight,
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Widget _remindersCard(BusinessSettings settings) {

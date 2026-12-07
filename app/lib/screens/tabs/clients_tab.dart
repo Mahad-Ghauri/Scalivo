@@ -6,7 +6,9 @@ import '../../format.dart';
 import '../../state/clients_controller.dart';
 import '../../theme.dart';
 import '../../widgets/client_tag.dart';
+import '../client_import_screen.dart';
 import '../client_profile_screen.dart';
+import '../follow_ups_screen.dart';
 
 /// Everyone who has ever booked, and nothing anyone typed.
 ///
@@ -15,6 +17,7 @@ import '../client_profile_screen.dart';
 /// customer database the day they do. That is the claim the screen has to make
 /// legible, which is why the empty state explains where the rows come from
 /// rather than offering an "Add customer" button that would undermine it.
+
 class ClientsTab extends StatefulWidget {
   const ClientsTab({super.key});
 
@@ -73,6 +76,8 @@ class _ClientsTabState extends State<ClientsTab> {
               ),
           ],
         ),
+        const SizedBox(height: 12),
+        _shortcuts(controller),
         const SizedBox(height: 14),
         _searchField(controller),
         const SizedBox(height: 12),
@@ -81,6 +86,33 @@ class _ClientsTabState extends State<ClientsTab> {
       ],
     );
     return _list(controller, header);
+  }
+
+  /// The two client jobs that are not "find one person": who is due back, and
+  /// bringing a list in from a spreadsheet. Both used to live in Settings.
+  Widget _shortcuts(ClientsController controller) {
+    Widget action(IconData icon, String label, VoidCallback onTap) => Expanded(
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 18),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Sc.teal,
+          minimumSize: const Size(0, 48),
+          side: const BorderSide(color: Sc.fieldBorder),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Sc.buttonRadius)),
+        ),
+      ),
+    );
+    return Row(children: [
+      action(Icons.event_repeat_rounded, 'Follow-ups', () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const FollowUpsScreen()))),
+      const SizedBox(width: 10),
+      action(Icons.upload_file_outlined, 'Import', () async {
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ClientImportScreen()));
+        if (mounted) controller.load();
+      }),
+    ]);
   }
 
   Widget _searchField(ClientsController controller) {

@@ -12,6 +12,7 @@ import '../widgets/sheet_scaffold.dart';
 import 'qr_screen.dart';
 import 'tabs/calendar_tab.dart';
 import 'tabs/clients_tab.dart';
+import 'tabs/grow_tab.dart';
 import 'tabs/settings_tab.dart';
 import 'tabs/today_tab.dart';
 import 'walk_in_sheet.dart';
@@ -161,6 +162,7 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
           TodayTab(),
           CalendarTab(),
           ClientsTab(),
+          GrowTab(),
           SettingsTab(),
         ],
       ),
@@ -253,7 +255,8 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
       (Icons.format_list_bulleted_rounded, 'Today'),
       (Icons.calendar_today_rounded, 'Calendar'),
       (Icons.people_alt_outlined, 'Clients'),
-      (Icons.tune_rounded, 'Settings'),
+      (Icons.trending_up_rounded, 'Grow'),
+      (Icons.storefront_outlined, 'Business'),
     ];
 
     final largeText = MediaQuery.textScalerOf(context).scale(14) / 14 > 1.3;
@@ -291,6 +294,7 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
             child: ScButton(label: 'Walk-in', onPressed: () => _walkIn(context))),
           Row(children: [destination(0), destination(1)]),
           Row(children: [destination(2), destination(3)]),
+          Row(children: [destination(4), const Spacer()]),
         ]) : Row(children: [for (var i = 0; i < items.length; i++) destination(i)]),
       )),
     ));

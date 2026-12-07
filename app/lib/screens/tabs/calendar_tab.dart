@@ -9,6 +9,7 @@ import '../../widgets/appointment_card.dart';
 import '../block_time_sheet.dart';
 import '../booking_sheet.dart';
 import '../../state/auth_controller.dart';
+import '../appointments_screen.dart';
 
 /// The diary, one day at a time.
 ///
@@ -56,9 +57,10 @@ class _CalendarTabState extends State<CalendarTab> {
             onPick: controller.setStaffFilter,
           ),
         ],
-        Wrap(spacing: 12, children: [
+        Wrap(spacing: 12, runSpacing: 8, children: [
           FilterChip(label: const Text('Show cancelled'), selected: controller.includeCancelled, onSelected: controller.loading ? null : controller.showCancelled),
           if (controller.rangeDays == 1) ActionChip(label: const Text('Week agenda'), onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _WeekAgenda(date: controller.selectedDay, staffId: controller.staffFilter)))),
+          ActionChip(avatar: const Icon(Icons.manage_search_rounded, size: 18), label: const Text('Search history'), onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AppointmentsScreen()))),
         ]),
         const SizedBox(height: 16),
       ],

@@ -135,8 +135,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     onSubmitted: (_) => _submit(),
                   )),
                   const SizedBox(height: 10),
-                  EntranceItem(index: 4, child: Row(children: [
-                    Expanded(child: _rememberMe(busy)),
+                  EntranceItem(index: 4, child: Flex(
+                    // Side by side normally; stacked when large text would push
+                    // "Forgot password?" off the edge.
+                    direction: MediaQuery.textScalerOf(context).scale(14) > 20 ? Axis.vertical : Axis.horizontal,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                    if (MediaQuery.textScalerOf(context).scale(14) > 20) _rememberMe(busy) else Expanded(child: _rememberMe(busy)),
                     TextButton(
                       onPressed: busy ? null : () => _showResetHelp(context),
                       style: TextButton.styleFrom(

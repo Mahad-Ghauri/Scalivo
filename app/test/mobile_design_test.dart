@@ -13,6 +13,8 @@ import 'package:scalivo_owner/format.dart';
 import 'package:scalivo_owner/screens/home_screen.dart';
 import 'package:scalivo_owner/screens/login_screen.dart';
 import 'package:scalivo_owner/screens/register_screen.dart';
+import 'package:scalivo_owner/screens/tabs/grow_tab.dart';
+import 'package:scalivo_owner/screens/tabs/settings_tab.dart';
 import 'package:scalivo_owner/state/auth_controller.dart';
 import 'package:scalivo_owner/theme.dart';
 import 'package:scalivo_owner/widgets/appointment_card.dart';
@@ -280,7 +282,7 @@ void main() {
     tester,
   ) async {
     await mount(tester, const HomeScreen(), auth: fixtureAuth(), bottom: 34);
-    final nav = find.text('Settings').last;
+    final nav = find.text('Business').last;
     expect(tester.getBottomLeft(nav).dy, lessThanOrEqualTo(568 - 34));
     expect(find.text('Walk-in'), findsOneWidget);
     await tester.tap(nav);
@@ -292,10 +294,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('every owner tool is one tab and one row away', (tester) async {
+    await mount(tester, const HomeScreen(), auth: fixtureAuth());
+    Future<void> expectRows(String tab, List<String> rows) async {
+      await tester.tap(find.text(tab).last);
+      await tester.pumpAndSettle();
+      final tabType = {'Grow': GrowTab, 'Business': SettingsTab}[tab];
+      final list = tabType == null ? null
+        : find.descendant(of: find.byType(tabType), matching: find.byType(Scrollable)).first;
+      for (final row in rows) {
+        if (find.text(row).evaluate().isEmpty && list != null) {
+          await tester.scrollUntilVisible(find.text(row), 120, scrollable: list);
+        }
+        await tester.ensureVisible(find.text(row).last);
+        await tester.pumpAndSettle();
+        expect(find.text(row).last.hitTestable(), findsOneWidget, reason: '$row under $tab');
+      }
+    }
+    await expectRows('Calendar', ['Search history']);
+    await expectRows('Clients', ['Follow-ups', 'Import']);
+    await expectRows('Grow', ['Booking link & listing', 'Campaigns', 'Reviews', 'Analytics', 'Briefings']);
+    await expectRows('Business', ['Services', 'Staff', 'Rooms & equipment', 'Business profile', 'Photos', 'Plan', 'Audit log', 'Booking window']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('enlarged navigation preserves words and reserves notice space', (tester) async {
     await mount(tester, const HomeScreen(), auth: fixtureAuth(setupMissing: true), scale: 2);
     expect(tester.takeException(), isNull);
-    for (final label in ['Today', 'Calendar', 'Clients', 'Settings']) {
+    for (final label in ['Today', 'Calendar', 'Clients', 'Grow', 'Business']) {
       final text = find.text(label).last;
       final paragraph = tester.renderObject<RenderParagraph>(text);
       expect(paragraph.getMaxIntrinsicWidth(double.infinity),
@@ -321,7 +347,7 @@ void main() {
         reason: 'Calendar date word $word must fit');
       painter.dispose();
     }
-    for (final label in ['Clients', 'Settings']) {
+    for (final label in ['Clients', 'Grow', 'Business']) {
       await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();
       final heading = find.byWidgetPredicate((widget) => widget is Text &&
@@ -336,10 +362,12 @@ void main() {
   });
 
   testWidgets('registration selectors stack and retain selected text when enlarged', (tester) async {
+    final semantics = tester.ensureSemantics();
     await mount(tester, const RegisterScreen(), auth: fixtureAuth(), scale: 2);
     expect(tester.takeException(), isNull);
-    expect(tester.getTopLeft(find.text('City')).dy,
-      greaterThan(tester.getBottomLeft(find.text('Category')).dy));
+    expect(tester.getTopLeft(find.bySemanticsLabel(RegExp(r'^City')).first).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.bySemanticsLabel(RegExp(r'^Category')).first).dy));
+    semantics.dispose();
     final city = find.text('Multan').first;
     final paragraph = tester.renderObject<RenderParagraph>(city);
     expect(paragraph.getMaxIntrinsicWidth(double.infinity),
@@ -360,8 +388,9 @@ void main() {
           keyboard: keyboard,
         );
         expect(tester.takeException(), isNull);
+        final signIn = find.widgetWithText(ScButton, 'Sign in');
         await tester.scrollUntilVisible(
-          find.text('Login'),
+          signIn,
           180,
           scrollable: find
               .descendant(
@@ -371,7 +400,7 @@ void main() {
               .first,
         );
         expect(tester.takeException(), isNull);
-        expect(find.text('Login').hitTestable(), findsOneWidget);
+        expect(signIn.hitTestable(), findsOneWidget);
         expect(tester.getSemantics(find.text('Remember me')),
           isSemantics(label: 'Remember me', hasCheckedState: true));
         } finally { semantics.dispose(); }
