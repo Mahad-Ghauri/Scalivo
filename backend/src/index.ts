@@ -31,6 +31,7 @@ import { createCalendarFeedRouter, createExportRouter } from './export/routes.js
 import { recordActivity } from './audit/activity.js';
 import { createAuditRouter } from './audit/routes.js';
 import { createImageRouter } from './images/routes.js';
+import { createAdminRouter } from './admin/routes.js';
 import { createBillingRouter } from './billing/routes.js';
 import { startImageSweepJob } from './images/sweep.js';
 import { startReviewRequestJob } from './reviews/request.js';
@@ -154,6 +155,7 @@ export function createApp(): Express {
   app.use('/businesses', createExportRouter());
   app.use('/businesses', createImageRouter(redis));
   app.use(createBillingRouter());
+  app.use('/admin', createAdminRouter());
 
   // Anonymous: the marketplace and web booking. Gated on `published`, not on a
   // tenant — see public/routes.ts for why it can never live under /businesses.

@@ -262,9 +262,16 @@ export function createBusinessRouter(provider: MessagingProvider): Router {
     // Judged on the business as it WILL be, so an owner can fill in the tagline
     // and flip the switch in one save. Unpublishing is never refused.
     if (parsed.data.published === true) {
-      const current = await Business.findById(businessId).select('city profile.tagline');
+      const current = await Business.findById(businessId).select('city profile.tagline listingRemoved');
       if (!current) {
         res.status(404).json({ error: 'not found' });
+        return;
+      }
+      if (current.listingRemoved) {
+        res.status(409).json({
+          error: 'listing removed by Scalivo',
+          fields: { published: 'Scalivo took this listing down. Contact support to restore it.' },
+        });
         return;
       }
       const blockers = await publishBlockers(businessId, {

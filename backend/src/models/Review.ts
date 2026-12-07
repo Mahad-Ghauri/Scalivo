@@ -26,6 +26,11 @@ const reviewSchema = new Schema(
     serviceName: { type: String, default: null },
 
     published: { type: Boolean, default: false },
+    /** Set when an admin hides an abusive or fake review; it then stays unpublished. */
+    hiddenByAdmin: {
+      type: new Schema({ at: { type: Date, required: true }, reason: { type: String, required: true } }, { _id: false }),
+      default: null,
+    },
   },
   { timestamps: true },
 );

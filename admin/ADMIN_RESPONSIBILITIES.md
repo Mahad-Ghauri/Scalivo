@@ -38,7 +38,7 @@ Fix this table.
 |---|---|---|
 | 1 | Send the owner the amount, the plan, the period and how to pay (bank transfer / Raast, JazzCash, Easypaisa). Use the business's slug as the payment reference. | 📋 |
 | 2 | Confirm the money **actually arrived** in the Scalivo account (bank or wallet app). A screenshot from the owner is not proof. | 📋 |
-| 3 | Record the payment: business, amount, method, transaction ID, date received, period covered, admin who recorded it. | 🛠 (spreadsheet until then) |
+| 3 | Record the payment: business, amount, method, transaction ID, date received, period covered, admin who recorded it. | ✅ (panel: business page) |
 | 4 | Set the plan (§1.3). | ✅ |
 | 5 | Send the owner a receipt over WhatsApp or email. | 📋 |
 
@@ -51,8 +51,8 @@ Two ways, both admin-only:
 
 - **Script:** from `backend/`, `npm run set-plan <slug> <growth|pro> [--trial[=days] | --end-trial]`.
   Run it with just `<slug>` to see the current plan without changing anything. ✅
-- **API:** `PUT /admin/businesses/:businessId/plan` with `{ "plan": "pro", "trialEndsAt": null }`. ✅
-- **Panel:** a plan dropdown on the business page, which also asks for the payment reference. 🛠
+- **API:** `PUT /admin/businesses/:businessId/plan` with `{ "plan": "pro", "trialEndsAt": null, "reason": "…" }`. ✅
+- **Panel:** the plan form on the business page, which requires a reason (the payment reference for an upgrade). ✅
 
 Rules:
 
@@ -94,8 +94,8 @@ Tell the owner before downgrading:
 
 ### 1.7 Refunds
 
-- Unused months of a yearly plan can be refunded pro rata if the owner cancels. Record the refund like
-  a payment, with a negative amount. 📋
+- Unused months of a yearly plan can be refunded pro rata if the owner cancels. Record the refund on the
+  business page as a refund (stored as a negative amount). ✅
 - Refunds go back by the same method they were paid. 📋
 - The admin who refunds is not the admin who approved the original payment, where the team size allows. 📋
 
@@ -105,7 +105,7 @@ Tell the owner before downgrading:
 
 | Responsibility | Detail | Status |
 |---|---|---|
-| See every business | Name, slug, plan, trial end, WhatsApp status, published or not, owner, sign-up date | 🛠 |
+| See every business | Name, slug, plan, trial end, WhatsApp status, published or not, owner, sign-up date | ✅ |
 | Help onboarding | Walk the owner through linking their dedicated WhatsApp number, services, staff and hours during the pilot | 📋 |
 | Merge duplicate customers | Same person with two phone numbers ends up as two customers. Merge only on the owner's request | 🛠 |
 | Account access problems | Password reset isn't built yet: verify the owner's identity on their registered WhatsApp number before resetting anything | 🛠 |
@@ -124,7 +124,7 @@ is silently losing bookings.
 
 | Responsibility | Detail | Status |
 |---|---|---|
-| Daily check | Look at every business's WhatsApp status. Anything not `ready` needs action. | 🛠 (one screen for all businesses) |
+| Daily check | Look at every business's WhatsApp status. Anything not `ready` needs action. | ✅ (Businesses → "WhatsApp not ready") |
 | Dropped session | The owner gets a push alert automatically. If not fixed within 2 hours in business hours, call or message the owner to re-scan the QR code. | 📋 |
 | Number at risk of a ban | Watch campaign volume and failed sends; tell the owner to slow down if their number is being flagged. | 📋 |
 | Pilot phones | Phones held by the team must stay charged and on Wi-Fi. WhatsApp unlinks a session if the phone is offline ~14 days. | 📋 |
@@ -136,8 +136,8 @@ is silently losing bookings.
 | Responsibility | Detail | Status |
 |---|---|---|
 | Listing quality | Check new published listings: real business, sensible name, photos that belong to it | 📋 |
-| Remove a listing | Only for fake, offensive or impersonating listings. Tell the owner why. | 🛠 |
-| Review complaints | An owner may report a review. Remove only if it's abusive, fake (no real visit) or contains personal data. A bad but honest review stays. | 🛠 |
+| Remove a listing | Only for fake, offensive or impersonating listings. Tell the owner why. The owner cannot republish until an admin restores it. | ✅ |
+| Review complaints | An owner may report a review. Remove only if it's abusive, fake (no real visit) or contains personal data. A bad but honest review stays. | ✅ (hide, with a reason) |
 | Image takedowns | Act on copyright or privacy complaints about uploaded images within 48 hours | 🛠 |
 
 ---
@@ -162,9 +162,9 @@ not browsing.
 | Responsibility | Detail | Status |
 |---|---|---|
 | Admin accounts | One named account per person, never shared. Strong unique password. | ✅ (role exists) |
-| Creating admins | Only by a developer directly in the database, and recorded. There is no way to sign up as admin, on purpose. | ✅ |
+| Creating admins | Only by a developer, with `npm run create-admin` in `backend/`, and recorded. There is no way to sign up as admin, on purpose. | ✅ |
 | Removing admins | The same day someone leaves the team. Their tokens stay valid up to 7 days, so also rotate `JWT_SECRET` if they left on bad terms. | 📋 |
-| Audit trail | Every admin action (plan change, account change, removal) is logged with who and when. Plan changes are already logged. | ✅ partial, 🛠 full |
+| Audit trail | Every admin action is logged with who, when and why (panel: Audit log). Account changes come with those features. | ✅ |
 | Secrets | Never paste `.env` values, API keys, the Firebase key or the R2 keys into chat, email or tickets. | 📋 |
 
 ---
@@ -195,5 +195,8 @@ In order of need, based on the above:
 6. **Reviews and listings moderation**.
 7. **Admin audit log**: every admin action, searchable.
 
-The panel should live under its own path (e.g. `/admin`), require the `admin` role on every request
-**on the backend**, and never be linked from the public site.
+Built (see [README.md](README.md)): 1–5, 6 (listings and reviews) and 7. Still to do: merging duplicate
+customers, password reset, account deactivation and ownership transfer (§2), and image takedowns (§4).
+
+The panel is its own app in `admin/`, requires the `admin` role on every request **on the backend**,
+and is never linked from the public site.

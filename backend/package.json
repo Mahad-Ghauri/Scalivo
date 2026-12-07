@@ -17,7 +17,8 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "set-plan": "tsx --env-file=.env src/scripts/set-plan.ts"
+    "set-plan": "tsx --env-file=.env src/scripts/set-plan.ts",
+    "create-admin": "tsx --env-file=.env src/scripts/create-admin.ts"
   },
   "dependencies": {
     "@scalivo/shared": "workspace:*",

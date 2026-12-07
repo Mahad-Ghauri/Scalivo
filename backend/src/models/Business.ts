@@ -168,6 +168,16 @@ const businessSchema = new Schema(
     /** Pro until this instant, whatever `plan` says. */
     trialEndsAt: { type: Date, default: null },
     planUpdatedAt: { type: Date, default: null },
+    /** End of the last period a recorded subscription payment covers. */
+    paidUntil: { type: Date, default: null },
+    /**
+     * Set when an admin takes the listing down (fake, offensive, impersonating).
+     * While set, the owner cannot republish; only an admin can restore it.
+     */
+    listingRemoved: {
+      type: new Schema({ at: { type: Date, required: true }, reason: { type: String, required: true } }, { _id: false }),
+      default: null,
+    },
 
     /**
      * Grow's listing boost (SPEC §10). An expiry rather than a flag, so a boost

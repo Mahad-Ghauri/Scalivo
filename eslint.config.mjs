@@ -12,6 +12,7 @@ export default tseslint.config(
       'ponytail/**',
       'Social App Login Flutter Implementation/**',
       'web/next-env.d.ts',
+      'admin/next-env.d.ts',
     ],
   },
   // Browser reference bundles and Next's generated declaration are not authored source.

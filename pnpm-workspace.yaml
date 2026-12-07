@@ -2,6 +2,7 @@ packages:
   - 'shared'
   - 'backend'
   - 'web'
+  - 'admin'
 allowBuilds:
   # Required: vitest and Next.js both need esbuild's native binary installed.
   esbuild: true

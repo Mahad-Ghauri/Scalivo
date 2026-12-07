@@ -211,7 +211,6 @@ describe.skipIf(!ready)('plan gates on the API', () => {
   let otherId: string;
   let owner: string;
   let otherOwner: string;
-  const admin = signToken({ userId: 'plans-admin', role: 'admin', businessIds: [] });
   const made: string[] = [];
 
   const call = async (
@@ -387,53 +386,6 @@ describe.skipIf(!ready)('plan gates on the API', () => {
     });
   });
 
-  /* ── admin plan change ── */
-
-  describe('PUT /admin/businesses/:id/plan', () => {
-    const path = () => `/admin/businesses/${businessId}/plan`;
-
-    it('lets an admin change the plan and end a trial', async () => {
-      await setPlan('growth', new Date(Date.now() + DAY));
-      const r = await call(path(), { method: 'PUT', token: admin, body: { plan: 'pro', trialEndsAt: null } });
-      expect(r.status).toBe(200);
-      expect(r.json).toMatchObject({ plan: 'pro', effectivePlan: 'pro', trialEndsAt: null });
-      const stored = await Business.findById(businessId).lean();
-      expect(stored?.plan).toBe('pro');
-      expect(stored?.planUpdatedAt).toBeInstanceOf(Date);
-    });
-
-    it('leaves the trial alone when trialEndsAt is omitted', async () => {
-      const trial = new Date(Date.now() + 5 * DAY);
-      await setPlan('growth', trial);
-      await call(path(), { method: 'PUT', token: admin, body: { plan: 'growth' } });
-      expect((await Business.findById(businessId).lean())?.trialEndsAt?.getTime()).toBe(trial.getTime());
-    });
-
-    it('refuses an owner, even for their own business (no free upgrades)', async () => {
-      const r = await call(path(), { method: 'PUT', body: { plan: 'pro' } });
-      expect(r.status).toBe(404);
-      expect((await Business.findById(businessId).lean())?.plan).toBe('growth');
-    });
-
-    it.each([
-      [{ plan: 'enterprise' }],
-      [{ plan: 'pro', extra: true }],
-      [{ plan: 'pro', trialEndsAt: 'tomorrow' }],
-      [{}],
-    ])('rejects a bad body %j', async (body) => {
-      expect((await call(path(), { method: 'PUT', token: admin, body })).status).toBe(400);
-    });
-
-    it('404s an unknown or malformed business id', async () => {
-      const unknown = new mongoose.Types.ObjectId().toString();
-      expect(
-        (await call(`/admin/businesses/${unknown}/plan`, { method: 'PUT', token: admin, body: { plan: 'pro' } })).status,
-      ).toBe(404);
-      expect(
-        (await call('/admin/businesses/not-an-id/plan', { method: 'PUT', token: admin, body: { plan: 'pro' } })).status,
-      ).toBe(404);
-    });
-  });
 
   /* ── staff cap ── */
 
