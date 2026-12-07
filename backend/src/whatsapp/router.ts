@@ -17,7 +17,9 @@ import { recordFlowStep } from './flow-run.js';
 import { attributeReply } from '../retention/attribute.js';
 import { enqueue } from '../session-health/outbound-queue.js';
 import { confirmBooking, confirmBookings } from '../notifications/confirm.js';
-import { PUSH_CHANNEL, pushToOwners } from '../push/fcm.js';
+import { pushToOwners } from '../push/fcm.js';
+import { type CustomerAlert, customerAlertPush } from '../push/customer-events.js';
+import { countMissedMessage } from '../session-health/missed.js';
 import { CONVERSATION_STATE } from './fsm/states.js';
 import * as copy from './messages.js';
 import { verifyInboundChallenge } from '../public/verification.js';
@@ -65,6 +67,8 @@ export async function handleInboundMessage(
   // real customers' messages arrive late but should be answered.
   if (Date.now() - message.receivedAt.getTime() > STALE_MESSAGE_MS) {
     logger.info({ sessionId: message.sessionId }, 'ignored a stale inbound message');
+    // Not answered, but not hidden either: the owner hears how many (session-health/missed.ts).
+    await countMissedMessage(deps.redis, message.sessionId);
     return;
   }
 
@@ -165,7 +169,7 @@ export async function handleInboundMessage(
         // The BOOKINGS channel, not SESSION_HEALTH: a customer wanting a human
         // is important but not an emergency, and putting it on the alarm
         // channel is how the alarm channel stops being believed.
-        await notifyHelp(businessId, business.name, client.displayName ?? null);
+        await notifyOwner(deps.redis, 'help', businessId, business.name, clientId, client.displayName ?? null);
       }
       return;
     }
@@ -223,7 +227,8 @@ export async function handleInboundMessage(
 
     await persist(deps.redis, businessId, clientId, result.conversation);
     await reply(deps, message, businessId, clientId, result.replies);
-    if (result.notifyOwner) await notifyHelp(businessId, business.name, client.displayName ?? null);
+    const alert = result.notifyOwner ? 'help' : result.ownerAlert;
+    if (alert) await notifyOwner(deps.redis, alert, businessId, business.name, clientId, client.displayName ?? null);
 
     /**
      * The confirmation goes out last, and down a different road.
@@ -250,16 +255,26 @@ export async function handleInboundMessage(
   }
 }
 
-async function notifyHelp(
+/** One push per customer and kind per half hour: a customer typing HELP five times is one alert. */
+const OWNER_ALERT_COOLDOWN_SECONDS = 30 * 60;
+
+async function notifyOwner(
+  redis: Redis,
+  alert: CustomerAlert,
   businessId: string,
   businessName: string,
+  clientId: string,
   clientName: string | null,
 ): Promise<void> {
-  await pushToOwners(businessId, {
-    title: `${businessName} — a customer needs help`,
-    body: `${clientName ?? 'A customer'} asked to speak to someone.`,
-    channel: PUSH_CHANNEL.BOOKINGS,
-  }).catch((err) => logger.error({ err, businessId }, 'could not notify the owner'));
+  const first = await redis.set(
+    `owner-alert:${alert}:${businessId}:${clientId}`,
+    '1',
+    'EX',
+    OWNER_ALERT_COOLDOWN_SECONDS,
+    'NX',
+  );
+  if (first !== 'OK') return;
+  await pushToOwners(businessId, customerAlertPush(alert, { businessName, clientId, clientName }));
 }
 
 async function persist(

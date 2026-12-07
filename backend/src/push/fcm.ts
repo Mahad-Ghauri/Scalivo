@@ -74,12 +74,50 @@ function firebase(): App | null {
   }
 }
 
+export type PushChannel = (typeof PUSH_CHANNEL)[keyof typeof PUSH_CHANNEL];
+
 export interface PushMessage {
   title: string;
   body: string;
-  channel: (typeof PUSH_CHANNEL)[keyof typeof PUSH_CHANNEL];
-  /** Where tapping the notification should land the owner, e.g. '/qr'. */
+  channel: PushChannel;
+  /** Where tapping the notification should land the owner, e.g. '/qr'. Must be in the app's kPushRoutes. */
   route?: string;
+  /** What happened, e.g. 'booking.cancelled'. Lets the app react (refresh, reschedule reminders). */
+  kind?: string;
+  /** Sent in data so the app can open the exact appointment or customer. */
+  bookingId?: string;
+  clientId?: string;
+  /** ISO instant of the appointment, so the app can open the right calendar day without a lookup. */
+  startsAt?: Date;
+  /**
+   * Notifications with the same key replace each other on the device (Android
+   * `tag`, iOS `apns-collapse-id`) instead of stacking: "WhatsApp disconnected"
+   * every 30 minutes should be one notification, not six.
+   */
+  collapseKey?: string;
+  /** How long FCM keeps trying an offline device. A "new booking" ping that lands two days late is noise. */
+  ttlSeconds?: number;
+}
+
+/** Defaults per channel when a message sets no TTL. */
+const TTL_SECONDS: Record<PushChannel, number> = {
+  [PUSH_CHANNEL.SESSION_HEALTH]: 2 * 60 * 60,
+  [PUSH_CHANNEL.BOOKINGS]: 24 * 60 * 60,
+  [PUSH_CHANNEL.BRIEFING]: 12 * 60 * 60,
+  [PUSH_CHANNEL.ACCOUNT]: 3 * 24 * 60 * 60,
+};
+
+/** FCM data values must be strings; absent fields are left out rather than sent empty. */
+function dataFor(businessId: string, message: PushMessage): Record<string, string> {
+  return {
+    route: message.route ?? '/',
+    channel: message.channel,
+    businessId,
+    ...(message.kind && { kind: message.kind }),
+    ...(message.bookingId && { bookingId: message.bookingId }),
+    ...(message.clientId && { clientId: message.clientId }),
+    ...(message.startsAt && { startsAt: message.startsAt.toISOString() }),
+  };
 }
 
 /**
@@ -87,8 +125,21 @@ export interface PushMessage {
  *
  * Returns how many devices accepted it. Zero is meaningful to the caller: it is
  * the signal to escalate to the next tier, because nothing reached anybody.
+ *
+ * Never throws. Most callers claim the event first (so it is sent once) and push
+ * second; a throw there would lose the push and, in a batch job, the rest of the
+ * batch. A failure is logged and reported as zero devices reached.
  */
 export async function pushToOwners(businessId: string, message: PushMessage): Promise<number> {
+  try {
+    return await send(businessId, message);
+  } catch (err) {
+    logger.error({ err, businessId, kind: message.kind, channel: message.channel }, 'push failed');
+    return 0;
+  }
+}
+
+async function send(businessId: string, message: PushMessage): Promise<number> {
   const owners = await User.find(
     { businessIds: businessId, role: 'owner' },
     { fcmTokens: { $slice: 20 } },
@@ -99,38 +150,53 @@ export async function pushToOwners(businessId: string, message: PushMessage): Pr
   const tokens = [...new Set(owners.flatMap((owner) => owner.fcmTokens))].slice(0, 500);
 
   if (tokens.length === 0) {
-    logger.warn({ businessId }, 'no registered devices to push to');
+    logger.warn({ businessId, kind: message.kind }, 'no registered devices to push to');
     return 0;
   }
 
   const fb = firebase();
   if (!fb) {
     logger.warn(
-      { businessId, channel: message.channel, devices: tokens.length },
+      { businessId, channel: message.channel, kind: message.kind, devices: tokens.length },
       '[push not configured] would send',
     );
     return 0;
   }
 
+  const urgent = message.channel === PUSH_CHANNEL.SESSION_HEALTH;
+  const ttlSeconds = message.ttlSeconds ?? TTL_SECONDS[message.channel];
   const response = await getMessaging(fb).sendEachForMulticast({
     tokens,
     notification: { title: message.title, body: message.body },
     // The route travels in DATA, not in the notification: notification fields
     // are dropped when the app is foregrounded, and this must work either way.
-    data: { route: message.route ?? '/', channel: message.channel, businessId },
+    data: dataFor(businessId, message),
     android: {
       // A session-down alert that waits for the next maintenance window is
       // useless; a booking ping that wakes someone at 11pm is rude.
-      priority: message.channel === PUSH_CHANNEL.SESSION_HEALTH ? 'high' : 'normal',
-      notification: { channelId: message.channel },
+      priority: urgent ? 'high' : 'normal',
+      ttl: ttlSeconds * 1000,
+      ...(message.collapseKey && { collapseKey: message.collapseKey }),
+      notification: { channelId: message.channel, ...(message.collapseKey && { tag: message.collapseKey }) },
     },
-    // iOS has no channels, so urgency is per-message. Omit `sound` entirely for
-    // bookings rather than sending it as undefined — a silent push is the point.
-    ...(message.channel === PUSH_CHANNEL.SESSION_HEALTH
-      ? { apns: { payload: { aps: { sound: 'default' } } } }
-      : {}),
+    apns: {
+      headers: {
+        'apns-expiration': String(Math.floor(Date.now() / 1000) + ttlSeconds),
+        ...(message.collapseKey && { 'apns-collapse-id': message.collapseKey.slice(0, 64) }),
+      },
+      // iOS has no channels, so urgency is per-message. Omit `sound` entirely for
+      // everything else rather than sending it as undefined — a silent push is the point.
+      payload: { aps: urgent ? { sound: 'default' } : {} },
+    },
   });
 
+  const failed = response.responses.filter((r) => !r.success && !isUnregistered(r.error));
+  if (failed.length) {
+    logger.warn(
+      { businessId, kind: message.kind, failed: failed.length, codes: [...new Set(failed.map((r) => r.error?.code))] },
+      'push partly failed',
+    );
+  }
   await pruneDeadTokens(businessId, tokens, response);
   return response.successCount;
 }

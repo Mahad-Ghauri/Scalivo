@@ -6,6 +6,7 @@ import {
 } from '@scalivo/shared';
 import { Notification } from '../models/Notification.js';
 import { logger } from '../lib/logger.js';
+import { tellOwnerConfirmationLost } from './send.js';
 
 /**
  * The only evidence that a message arrived.
@@ -85,4 +86,7 @@ export async function handleMessageAck(ack: MessageAck): Promise<void> {
     },
     'notification delivery confirmed by ack',
   );
+
+  // WhatsApp said the "you're booked" failed after we had already sent it.
+  if (next === DELIVERY_STATUS.FAILED) await tellOwnerConfirmationLost(result);
 }

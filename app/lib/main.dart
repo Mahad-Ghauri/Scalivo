@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import 'notifications/reminder_coordinator.dart';
 import 'push/push_service.dart';
 import 'screens/home_screen.dart';
 import 'screens/welcome_screen.dart';
@@ -10,8 +11,13 @@ import 'screens/appointments_screen.dart';
 import 'screens/follow_ups_screen.dart';
 import 'screens/briefings_screen.dart';
 import 'screens/plan_screen.dart';
+import 'screens/business_profile_screen.dart';
+import 'screens/client_profile_screen.dart';
+import 'screens/photos_screen.dart';
+import 'screens/reviews_screen.dart';
 import 'screens/splash_screen.dart';
 import 'state/auth_controller.dart';
+import 'state/home_navigation.dart';
 import 'theme.dart';
 
 /// Held at the top so a notification tap can navigate without a BuildContext —
@@ -40,14 +46,19 @@ class ScalivoOwnerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => (auth ?? AuthController())..restore(),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => (auth ?? AuthController())..restore()),
+        ChangeNotifierProvider(create: (_) => HomeNavigation()),
+      ],
       child: MaterialApp(
         title: 'Scalivo',
         debugShowCheckedModeBanner: false,
         navigatorKey: navigatorKey,
         theme: buildScalivoTheme(),
-        home: _Root(push: push ?? PushService()),
+        // Device reminders are the real app's; tests that bring their own push
+        // service leave the phone's notification store alone.
+        home: _Root(push: push ?? PushService(), deviceReminders: push == null),
       ),
     );
   }
@@ -59,8 +70,12 @@ class ScalivoOwnerApp extends StatelessWidget {
 /// were, and a `pushReplacement` scattered across five screens is how that gets
 /// missed on the sixth.
 class _Root extends StatefulWidget {
-  const _Root({required this.push});
+  const _Root({required this.push, this.deviceReminders = false});
   final PushService push;
+
+  /// Schedule appointment reminders, the morning list and the end-of-day
+  /// nudge on this phone (notifications/reminder_coordinator.dart).
+  final bool deviceReminders;
 
   @override
   State<_Root> createState() => _RootState();
@@ -69,6 +84,7 @@ class _Root extends StatefulWidget {
 class _RootState extends State<_Root> {
   late final AuthController _auth;
   late final PushService _push;
+  ReminderCoordinator? _reminders;
   String? _pendingRoute;
   String? _lastBusinessId;
   AuthStatus? _lastStatus;
@@ -87,42 +103,74 @@ class _RootState extends State<_Root> {
     _lastStatus = _auth.status;
     _auth.addListener(_authChanged);
     _push.onNotificationTap(_onNotificationTap);
+    if (widget.deviceReminders) {
+      _reminders = ReminderCoordinator.attach(auth: _auth, api: _auth.api, pushEvents: PushService.foregroundData);
+    }
   }
 
   void _onNotificationTap(String route) {
-    if (!mounted || route.length > 200) return;
-    final uri = Uri.tryParse(route);
-    if (uri == null || uri.hasScheme || uri.hasAuthority || uri.hasFragment || !kPushRoutes.contains(uri.path)) return;
+    if (!mounted) return;
+    // Pushes and local reminders alike: only allow-listed screens, only
+    // well-formed ids. Anything else is ignored.
+    final PushTarget? target;
     try {
-      if (uri.queryParametersAll.entries.any((e) => e.key != 'businessId' || e.value.length != 1 || !RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(e.value.single))) return;
-    } on FormatException { return; }
+      target = PushTarget.parse(route);
+    } on FormatException {
+      return;
+    }
+    if (target == null) return;
     if (_auth.status == AuthStatus.signedOut) return;
     // A cold-start tap may arrive before stored-token validation completes.
-    _pendingRoute = route;
+    _pendingRoute = target.toRoute();
     _openPendingRoute();
   }
 
   void _openPendingRoute() {
     if (_auth.status != AuthStatus.signedIn || _auth.business == null || _pendingRoute == null) return;
-    final uri = Uri.parse(_pendingRoute!);
+    final target = PushTarget.parse(_pendingRoute!);
     _pendingRoute = null;
-    final businessId = uri.queryParameters['businessId'];
+    if (target == null) return;
+    final businessId = target.businessId;
     if (businessId != null) {
       if (_auth.me?.businesses.any((b) => b.id == businessId) != true) return;
       _auth.selectBusiness(businessId);
     }
-    final route = uri.path;
+    final navigation = context.read<HomeNavigation>();
     final targetBusinessId = _auth.business!.id;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _auth.status != AuthStatus.signedIn || _auth.business?.id != targetBusinessId) return;
+      // Destinations that are home tabs: back to the home screen, then the tab.
+      final tab = switch (target.path) {
+        '/appointment' => HomeTab.calendar,
+        // The setup checklist is a card on Today.
+        '/setup' => HomeTab.today,
+        '/grow' => HomeTab.grow,
+        _ => null,
+      };
+      if (tab != null) {
+        navigatorKey.currentState?.popUntil((route) => route.isFirst);
+        if (target.path == '/appointment') {
+          navigation.openAppointment(AppointmentRequest(bookingId: target.bookingId!, at: target.at!));
+        } else {
+          navigation.selectTab(tab);
+        }
+        return;
+      }
       navigatorKey.currentState?.push(MaterialPageRoute<void>(
-        builder: (_) => switch (route) {
+        builder: (_) => switch (target.path) {
           '/qr' => const QrScreen(),
           '/appointments' => const AppointmentsScreen(),
           // A lapsed follow-up's push: straight to the people to call.
           '/follow-ups' => const FollowUpsScreen(initialFilter: 'lapsed'),
           // A renewal reminder: the plan, what it costs and how to pay.
           '/plan' => const PlanScreen(),
+          // A customer asking for help: their profile, with call and WhatsApp.
+          '/client' => ClientProfileScreen(clientId: target.clientId!),
+          '/reviews' => const ReviewsScreen(),
+          // A listing notice from Scalivo.
+          '/profile' => const BusinessProfileScreen(),
+          // An image taken down by Scalivo.
+          '/photos' => const PhotosScreen(),
           _ => const BriefingsScreen(),
         },
       ));
@@ -139,6 +187,7 @@ class _RootState extends State<_Root> {
     // signed out, and must leave the sign-in form open with its error.
     if (status == AuthStatus.signedOut && _lastStatus != AuthStatus.signedOut) {
       _pendingRoute = null;
+      context.read<HomeNavigation>().clear();
       navigatorKey.currentState?.popUntil((route) => route.isFirst);
     }
     _lastStatus = status;
@@ -152,6 +201,7 @@ class _RootState extends State<_Root> {
   @override
   void dispose() {
     _auth.removeListener(_authChanged);
+    _reminders?.dispose();
     _push.dispose();
     super.dispose();
   }

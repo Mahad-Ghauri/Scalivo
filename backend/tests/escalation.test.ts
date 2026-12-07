@@ -105,7 +105,7 @@ describe.skipIf(!infraUp)('owner escalation for reminders', () => {
 
     expect(pushes).toHaveLength(1);
     expect(pushes[0]!.title).toBe("Sara hasn't confirmed");
-    expect(pushes[0]!.route).toBe('/appointments');
+    expect(pushes[0]!.route).toBe('/appointment');
     expect((await Booking.findById(booking._id))!.unconfirmedAlertAt).toBeInstanceOf(Date);
   });
 

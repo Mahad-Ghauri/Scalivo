@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -5,14 +6,17 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../api/models.dart';
+import '../format.dart';
 import '../state/auth_controller.dart';
 import '../state/calendar_controller.dart';
 import '../state/clients_controller.dart';
+import '../state/home_navigation.dart';
 import '../theme.dart';
 import '../widgets/session_pill.dart';
 import '../widgets/sc_button.dart';
 import '../widgets/sheet_scaffold.dart';
 import '../widgets/today_hero.dart';
+import 'booking_sheet.dart';
 import 'qr_screen.dart';
 import 'tabs/calendar_tab.dart';
 import 'tabs/clients_tab.dart';
@@ -70,21 +74,62 @@ class _HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
-  int _tab = 0;
+  int _tab = HomeTab.today;
+
+  /// Requests from a tapped notification. Optional so the shell can be built
+  /// on its own (tests); the app always provides it.
+  HomeNavigation? _navigation;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _navigation = Provider.of<HomeNavigation?>(context, listen: false)?..addListener(_onNavigation);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<AuthController>().refreshSession();
+      // A request made before this shell existed: a cold-start tap, or one that
+      // switched business and so built a new shell.
+      _onNavigation();
     });
   }
 
   @override
   void dispose() {
+    _navigation?.removeListener(_onNavigation);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onNavigation() {
+    final navigation = _navigation;
+    if (!mounted || navigation == null) return;
+    final tab = navigation.takeTab();
+    final appointment = navigation.takeAppointment();
+    if (tab != null && tab != _tab) setState(() => _tab = tab);
+    if (appointment != null) unawaited(_openAppointment(appointment));
+  }
+
+  /// The Calendar on the appointment's day, with its booking sheet open. If it
+  /// is no longer there (cancelled or moved since the notification), the day
+  /// stays open and says so.
+  Future<void> _openAppointment(AppointmentRequest request) async {
+    final calendar = context.read<CalendarController>();
+    final timezone = context.read<AuthController>().business?.timezone ?? 'Asia/Karachi';
+    await calendar.goTo(businessTime(request.at, timezone: timezone));
+    if (!mounted) return;
+    CalendarEntry? entry;
+    for (final day in calendar.view?.days ?? const <CalendarDay>[]) {
+      for (final candidate in day.entries) {
+        if (candidate.id == request.bookingId) entry = candidate;
+      }
+    }
+    if (entry == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('That appointment has changed or was cancelled.')),
+      );
+      return;
+    }
+    await showBookingSheet(context, controller: calendar, entry: entry);
   }
 
   @override

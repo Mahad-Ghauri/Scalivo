@@ -9,6 +9,8 @@ import {
   type PaymentRow,
 } from './ledger.js';
 import { paymentProvider } from './registry.js';
+import { refundFailed } from '../push/booking-events.js';
+import { pushAboutBookingId } from '../bookings/owner-pushes.js';
 
 /**
  * What happens to a paid deposit when the appointment reaches its end.
@@ -70,8 +72,11 @@ export async function refundBooking(bookingId: string, reason: string): Promise<
  * twice: two callers both see "not refunded", both call the gateway, and the
  * ledger's UNIQUE only stops the second ROW, not the second transfer.
  */
-export async function refundPayment(payment: PaymentRow, reason: string): Promise<void> {
-  if (!(await claimRefund(payment, reason))) return;
+export async function refundPayment(
+  payment: PaymentRow,
+  reason: string,
+): Promise<'succeeded' | 'manual' | 'failed' | 'already_claimed'> {
+  if (!(await claimRefund(payment, reason))) return 'already_claimed';
 
   const result = await paymentProvider()
     .refund({ txnRef: payment.txn_ref, amountMinor: Number(payment.amount_minor) })
@@ -88,4 +93,10 @@ export async function refundPayment(payment: PaymentRow, reason: string): Promis
     detail: { reason, status: result.status },
   });
   logger.info({ txnRef: payment.txn_ref, reason, status: result.status }, 'deposit refunded');
+
+  // The claim above makes this once per payment. 'manual' means the gateway
+  // cannot refund on its own: either way the owner has to pay it back by hand.
+  if (result.status !== 'succeeded')
+    await pushAboutBookingId(payment.booking_id, (facts) => refundFailed(facts, Number(payment.amount_minor)));
+  return result.status;
 }

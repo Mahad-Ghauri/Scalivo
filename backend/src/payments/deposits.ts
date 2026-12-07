@@ -33,6 +33,8 @@ import {
 import type { PaymentReturn } from './provider.js';
 import { paymentProvider } from './registry.js';
 import { refundPayment } from './settle.js';
+import { depositAutoRefunded, depositExpired, depositMismatch } from '../push/booking-events.js';
+import { pushAboutBooking, pushAboutBookingId } from '../bookings/owner-pushes.js';
 
 /**
  * The deposit loop, end to end — SPEC §12.
@@ -209,6 +211,14 @@ export async function applyPaymentResult(
       detail: { expected: known.amount_minor, received: result.amountMinor },
     });
     logger.error({ txnRef: result.txnRef }, 'payment amount does not match the deposit');
+    // Once per transaction: a replayed return lands here again.
+    const first = await deps.redis
+      .set(`push:deposit-mismatch:${result.txnRef}`, '1', 'EX', 7 * 24 * 60 * 60, 'NX')
+      .catch(() => 'OK');
+    if (first === 'OK')
+      await pushAboutBookingId(known.booking_id, (facts) =>
+        depositMismatch(facts, { expectedMinor: Number(known.amount_minor), receivedMinor: result.amountMinor! }),
+      );
     return known.booking_id;
   }
 
@@ -234,12 +244,15 @@ export async function applyPaymentResult(
   if (!booking) {
     // Expired, cancelled, or already paid by an earlier attempt. The money is
     // real either way, so it goes back.
-    await refundPayment(payment, 'paid after the booking stopped waiting for it');
+    // Happens once per payment: markPaid above only succeeds the first time.
+    const refund = await refundPayment(payment, 'paid after the booking stopped waiting for it');
+    if (refund === 'succeeded')
+      await pushAboutBookingId(payment.booking_id, (facts) => depositAutoRefunded(facts, Number(payment.amount_minor)));
     return payment.booking_id;
   }
 
   await recordEvent({ kind: 'confirmed', txnRef: payment.txn_ref, bookingId: payment.booking_id });
-  await confirmBooking(deps, booking.businessId, payment.booking_id, { notifyOwner: true }).catch((err) =>
+  await confirmBooking(deps, booking.businessId, payment.booking_id, { notifyOwner: true, depositPaid: true }).catch((err) =>
     logger.error({ err, bookingId: payment.booking_id }, 'deposit paid but confirmation failed'),
   );
   return payment.booking_id;
@@ -334,6 +347,8 @@ export async function expireOverdueDeposits(deps: SendDeps, now = new Date()): P
       }),
       scheduledFor: now,
     }).catch((err) => logger.error({ err, bookingId }, 'could not tell the customer the slot was released'));
+
+    await pushAboutBooking(booking, depositExpired, business?.timezone);
 
     logger.info({ bookingId, businessId: booking.businessId }, 'unpaid deposit expired, slot released');
   }

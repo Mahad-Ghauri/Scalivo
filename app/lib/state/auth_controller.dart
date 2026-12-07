@@ -96,6 +96,9 @@ class AuthController extends ChangeNotifier {
       if (err.kind == ApiErrorKind.unauthorized) {
         await _clearToken();
         _setSignedOut();
+        // The stored session was revoked (password reset, account disabled,
+        // removed from the business). This phone must stop receiving its pushes.
+        await _revokeDevice();
       } else {
         status = AuthStatus.unknown;
         error = err;
@@ -122,6 +125,19 @@ class AuthController extends ChangeNotifier {
     } catch (_) {
       // The in-memory session is already revoked.
     }
+    await _revokeDevice();
+  }
+
+  /// Stops this phone receiving the account's pushes once the session is over.
+  ///
+  /// After a 401 the backend will not accept `DELETE /auth/device`, so the
+  /// token is revoked at Firebase instead: the server's copy then fails on its
+  /// next send and is pruned.
+  Future<void> _revokeDevice() async {
+    await _tokenChanges?.cancel();
+    _tokenChanges = null;
+    _deviceToken = null;
+    await _push.deleteToken();
   }
 
   @override
@@ -166,8 +182,6 @@ class AuthController extends ChangeNotifier {
         // Revoking at Firebase below also prevents further delivery.
       }
     }
-    _deviceToken = null;
-    await _push.deleteToken();
     await _expireSession();
   }
 

@@ -2,6 +2,13 @@
     <!-- Flutter injects this into debug and profile builds only. A release
          build without it has no network at all. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Local appointment reminders (flutter_local_notifications): put them back
+         after a reboot, and fire them on time. SCHEDULE_EXACT_ALARM, not
+         USE_EXACT_ALARM: the latter is reserved by Play policy for alarm-clock
+         and calendar apps. Without the grant reminders are inexact (a few
+         minutes late), and the app says so in Settings. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <application
         android:label="scalivo_owner"
         android:name="${applicationName}"
@@ -28,6 +35,30 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Scheduled local notifications, and rescheduling them after a reboot
+             or an app update. -->
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+        <!-- What FCM uses when it draws a push itself (app in the background):
+             a push that arrives before the app ever created its channels lands
+             in Bookings rather than "Miscellaneous", with a proper status-bar
+             icon (a full-colour launcher icon renders as a white square). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="scalivo.bookings" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_scalivo" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

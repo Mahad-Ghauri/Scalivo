@@ -25,6 +25,9 @@ dependencies:
   # Already transitive through storage; used directly for one cached poster.
   path_provider: ^2.1.5
   flutter_secure_storage: ^9.2.2
+  # Device-only preferences (this phone's appointment reminders). Not secret,
+  # so not in secure storage.
+  shared_preferences: ^2.5.3
   firebase_core: ^4.14.0
   firebase_messaging: ^16.0.4
   # Android will not show a notification on a channel that does not exist, and

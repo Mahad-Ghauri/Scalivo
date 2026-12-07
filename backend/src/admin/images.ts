@@ -6,6 +6,8 @@ import { Business } from '../models/Business.js';
 import { Service } from '../models/Service.js';
 import { Staff } from '../models/Staff.js';
 import { StoredImage } from '../models/StoredImage.js';
+import { imageRemoved } from '../push/account-events.js';
+import { pushToOwners } from '../push/fcm.js';
 import { objectStore } from '../storage/index.js';
 import { notFound, parse, reasonOnly, record, requireObjectId } from './support.js';
 
@@ -52,8 +54,12 @@ export function mountImageRoutes(router: Router): void {
     if (!store) return void unavailable(res);
     const businessId = param(req, 'businessId');
     const imageId = param(req, 'imageId');
-    if (!IMAGE_ID.test(imageId) || !(await takeDownImage(store, businessId, imageId))) return void notFound(res);
+    if (!IMAGE_ID.test(imageId)) return void notFound(res);
+    // Read before the takedown releases the row: the owner is told which photo went.
+    const image = await StoredImage.findOne({ businessId, imageId, status: 'active' }).select('kind').lean();
+    if (!image || !(await takeDownImage(store, businessId, imageId))) return void notFound(res);
     await record(res, { action: 'image.takedown', businessId, targetId: imageId, reason: input.reason });
+    await pushToOwners(businessId, imageRemoved({ kind: image.kind, reason: input.reason }));
     res.status(204).end();
   });
 }

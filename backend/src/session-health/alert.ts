@@ -1,7 +1,9 @@
 import type { Redis } from 'ioredis';
 import type { SessionStatus } from '@scalivo/shared';
 import { Business } from '../models/Business.js';
-import { PUSH_CHANNEL, pushToOwners } from '../push/fcm.js';
+import type { MessagingProvider } from '@scalivo/shared';
+import { pushToOwners } from '../push/fcm.js';
+import { numberChangedPush, sessionDownPush, sessionRestoredPush } from '../push/customer-events.js';
 import { logger } from '../lib/logger.js';
 
 /**
@@ -54,17 +56,10 @@ export async function raiseSessionAlarm(redis: Redis, alert: SessionAlert): Prom
   );
 
   // Tier 1 — push. Returns 0 when nothing reached a device.
-  const delivered = await pushToOwners(alert.businessId, {
-    title: 'WhatsApp disconnected',
-    body:
-      alert.queuedMessages > 0
-        ? `${alert.businessName} can't receive bookings. ${alert.queuedMessages} message(s) waiting. Tap to reconnect.`
-        : `${alert.businessName} can't receive bookings right now. Tap to reconnect.`,
-    channel: PUSH_CHANNEL.SESSION_HEALTH,
-    // Straight to the QR screen. Landing on Home and making a worried owner
-    // hunt for the fix wastes the minutes the alert just bought.
-    route: '/qr',
-  });
+  const delivered = await pushToOwners(
+    alert.businessId,
+    sessionDownPush({ businessName: alert.businessName, status: alert.status, queuedMessages: alert.queuedMessages }),
+  );
 
   if (delivered > 0) return;
 
@@ -81,4 +76,56 @@ export async function raiseSessionAlarm(redis: Redis, alert: SessionAlert): Prom
 /** Recovery clears the cooldown, so a second outage alerts immediately. */
 export async function clearSessionAlarm(redis: Redis, businessId: string): Promise<void> {
   await redis.del(cooldownKey(businessId));
+}
+
+/**
+ * "WhatsApp is back", once per outage the owner was told about.
+ *
+ * Claimed with a conditional write — the alarm is newer than the last
+ * all-clear — so the webhook and the reconcile pass seeing the same recovery
+ * send one push between them. An outage nobody was alarmed about (the owner
+ * re-linking on purpose) gets no all-clear either.
+ */
+export async function announceRecovery(businessId: string, businessName: string, now = new Date()): Promise<boolean> {
+  const claimed = await Business.updateOne(
+    {
+      _id: businessId,
+      'whatsapp.lastAlertAt': { $ne: null },
+      $expr: { $lt: [{ $ifNull: ['$whatsapp.alarmClearedAt', new Date(0)] }, '$whatsapp.lastAlertAt'] },
+    },
+    { $set: { 'whatsapp.alarmClearedAt': now } },
+  );
+  if (claimed.modifiedCount === 0) return false;
+  await pushToOwners(businessId, sessionRestoredPush({ businessName }));
+  return true;
+}
+
+/**
+ * After a re-link the session may be a different phone. Checked only on a
+ * recovery the owner was alarmed about, so the gateway round trip stays off
+ * the everyday ready path (onboarding/provision.ts connectedPhone). A gateway
+ * that cannot say is not an error: the cached number simply stays.
+ */
+export async function checkNumberChange(
+  provider: MessagingProvider,
+  businessId: string,
+  businessName: string,
+): Promise<void> {
+  const business = await Business.findById(businessId).select('whatsapp.sessionId whatsapp.phone').lean();
+  const sessionId = business?.whatsapp?.sessionId;
+  if (!sessionId) return;
+  let phone: string | null;
+  try {
+    phone = await provider.getSessionPhone(sessionId);
+  } catch (err) {
+    logger.warn({ err, businessId }, 'could not read the linked number after recovery');
+    return;
+  }
+  const previous = business.whatsapp?.phone ?? null;
+  if (!phone || phone === previous) return;
+  await Business.updateOne({ _id: businessId }, { $set: { 'whatsapp.phone': phone } });
+  if (previous) {
+    logger.warn({ businessId }, 'linked WhatsApp number changed');
+    await pushToOwners(businessId, numberChangedPush({ businessName, from: previous, to: phone }));
+  }
 }

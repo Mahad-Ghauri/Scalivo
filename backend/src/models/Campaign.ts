@@ -52,6 +52,9 @@ const campaignSchema = new Schema(
 
     /** Set when the last recipient has been attempted, or when the owner stopped it. */
     completedAt: { type: Date, default: null },
+
+    /** When the owner was told it cannot send (no WhatsApp). Once per campaign. */
+    stalledNotifiedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

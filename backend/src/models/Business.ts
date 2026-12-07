@@ -66,6 +66,11 @@ const businessSchema = new Schema(
 
       /** When the owner was last told. Backs the alert cooldown across restarts. */
       lastAlertAt: { type: Date, default: null },
+      /**
+       * When the owner was told it is back. Set only after an alarm, so "back
+       * online" is sent once per outage the owner actually heard about.
+       */
+      alarmClearedAt: { type: Date, default: null },
       lastInboundAt: { type: Date, default: null },
       reconnectAttempts: { type: Number, default: 0 },
 
@@ -177,6 +182,24 @@ const businessSchema = new Schema(
     renewalReminders: {
       type: { due: { type: Date, default: null }, grace: { type: Date, default: null }, _id: false },
       default: () => ({ due: null, grace: null }),
+    },
+    /**
+     * Owner pushes from billing/lifecycle.ts, each sent once: the trial stages
+     * store the `trialEndsAt` they were sent for (an extended trial warns again),
+     * the allowance stages the month label ("2026-12"), setup the time it went.
+     */
+    accountNotices: {
+      type: {
+        trialThreeDays: { type: Date, default: null },
+        trialOneDay: { type: Date, default: null },
+        trialEnded: { type: Date, default: null },
+        allowance80: { type: String, default: null },
+        allowance100: { type: String, default: null },
+        setupDay1: { type: Date, default: null },
+        setupDay3: { type: Date, default: null },
+        _id: false,
+      },
+      default: () => ({}),
     },
     /**
      * Set when an admin takes the listing down (fake, offensive, impersonating).

@@ -34,6 +34,7 @@ import { createImageRouter } from './images/routes.js';
 import { createAdminRouter } from './admin/routes.js';
 import { createBillingRouter } from './billing/routes.js';
 import { startImageSweepJob } from './images/sweep.js';
+import { startLifecycleNoticeJob } from './billing/lifecycle.js';
 import { startRenewalReminderJob } from './billing/renewals.js';
 import { startReviewRequestJob } from './reviews/request.js';
 import { startNudgeJob } from './retention/nudges.js';
@@ -217,6 +218,9 @@ async function main() {
 
   // Hourly: pushes owners a renewal reminder before and just after their paid period ends.
   startRenewalReminderJob();
+
+  // Hourly, waking hours only: trial ending, booking allowance, unfinished setup.
+  startLifecycleNoticeJob();
 
   // Every five minutes, SINGLE INSTANCE: offers, nudges and lapses owner-set
   // follow-ups. Each transition is a conditional update, so overlaps send nothing twice.

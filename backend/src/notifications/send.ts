@@ -15,6 +15,8 @@ import { logger } from '../lib/logger.js';
 import { isDuplicateKey } from '../lib/mongo.js';
 import { optedOut } from '../retention/eligibility.js';
 import { resolveAddress, ADDRESS_MISSING } from './address.js';
+import { claimUndeliveredAlert, pushAboutBookingId } from '../bookings/owner-pushes.js';
+import { confirmationUndelivered } from '../push/booking-events.js';
 
 /**
  * Sending something the customer did not ask for, exactly once, and knowing
@@ -173,6 +175,7 @@ async function deliver(deps: SendDeps, notificationId: string): Promise<Delivery
     if (resolved.reason === ADDRESS_MISSING.NO_ADDRESS) {
       await settle(notification._id, DELIVERY_STATUS.SKIPPED, { lastError: 'no whatsapp address' });
       logger.info({ notificationId }, 'client has no WhatsApp address — not notifying');
+      await tellOwnerConfirmationLost(notification);
       return DELIVERY_STATUS.SKIPPED;
     }
 
@@ -235,12 +238,30 @@ async function deliver(deps: SendDeps, notificationId: string): Promise<Delivery
     if (attempts >= MAX_ATTEMPTS) {
       await settle(notification._id, DELIVERY_STATUS.FAILED, { lastError: String(err) });
       logger.error({ err, notificationId, attempts }, 'giving up on a notification');
+      await tellOwnerConfirmationLost(notification);
       return DELIVERY_STATUS.FAILED;
     }
 
     await bumpAttempt(notification._id, String(err));
     logger.warn({ err, notificationId, attempts }, 'notification send failed — staying queued');
     return DELIVERY_STATUS.QUEUED;
+  }
+}
+
+/**
+ * A "you're booked" that will never arrive means a customer who may not know
+ * they have an appointment — the owner can still ring them. Reminders have
+ * their own escalation (escalation.ts); confirmations end here, failed for
+ * good, with no WhatsApp address to send to, or reported failed by a delivery
+ * receipt (ack.ts). Once per booking.
+ */
+export async function tellOwnerConfirmationLost(notification: { kind: string; bookingId?: string | null }): Promise<void> {
+  if (notification.kind !== NOTIFICATION_KIND.CONFIRMATION || !notification.bookingId) return;
+  try {
+    if (await claimUndeliveredAlert(notification.bookingId))
+      await pushAboutBookingId(notification.bookingId, confirmationUndelivered);
+  } catch (err) {
+    logger.error({ err, bookingId: notification.bookingId }, 'could not tell the owner a confirmation was lost');
   }
 }
 

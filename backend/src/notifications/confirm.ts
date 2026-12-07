@@ -1,5 +1,6 @@
 import { BOOKING_STATUS, NOTIFICATION_KIND } from '@scalivo/shared';
-import { PUSH_CHANNEL, pushToOwners } from '../push/fcm.js';
+import { approvalRequested, bookingCreated } from '../push/booking-events.js';
+import { pushAboutBooking } from '../bookings/owner-pushes.js';
 import { Booking } from '../models/Booking.js';
 import { Business } from '../models/Business.js';
 import { Service } from '../models/Service.js';
@@ -42,6 +43,8 @@ export type ConfirmResult =
       /** The booking is held pending a deposit; the payment link went out instead. */
       awaitingDeposit?: boolean;
       awaitingApproval?: boolean;
+      /** What this call told the owner (or, with `deferOwnerPush`, would have). */
+      ownerEvent?: 'created' | 'approval_requested';
     }
   | { ok: false; reason: 'not_found' | 'already_terminal' | 'approval_expired' };
 
@@ -53,6 +56,13 @@ export async function confirmBooking(
     ownerApproval?: boolean;
     /** The customer booked it themselves (WhatsApp, website, deposit), so tell the owner. */
     notifyOwner?: boolean;
+    /** Confirmed by the customer's deposit arriving: the owner push says so. */
+    depositPaid?: boolean;
+    /**
+     * Report `ownerEvent` but do not push: confirmBookings tells the owner once
+     * for a whole multi-service visit rather than once per service.
+     */
+    deferOwnerPush?: boolean;
     display?: {
       businessName: string;
       timezone: string;
@@ -145,16 +155,22 @@ export async function confirmBooking(
         recipient +
         `Your ${display.serviceName} request at ${display.businessName} is awaiting the owner's approval. It is not confirmed yet. We will let you know when it is accepted.`,
     });
-    if (delivery.ok || delivery.reason !== 'already_claimed')
-      await pushToOwners(businessId, {
-        title: 'Appointment awaiting approval',
-        body: 'A customer requested an appointment. Open your calendar to accept or decline before the request expires.',
-        channel: PUSH_CHANNEL.BOOKINGS,
-        route: '/',
-      }).catch((err) =>
-        logger.error({ err, businessId, bookingId }, 'could not notify owner of approval request'),
+    // First time only (the request message's claim is the once-only guard), and
+    // only for a customer's request: an owner's own booking needs no ping.
+    const first = Boolean(options.notifyOwner) && (delivery.ok || delivery.reason !== 'already_claimed');
+    if (first && !options.deferOwnerPush)
+      await pushAboutBooking(
+        booking,
+        (facts) => approvalRequested(facts, { expiresAt: booking.approvalExpiresAt ?? null }),
+        display.timezone,
       );
-    return { ok: true, changed: false, delivery, awaitingApproval: true };
+    return {
+      ok: true,
+      changed: false,
+      delivery,
+      awaitingApproval: true,
+      ...(first ? { ownerEvent: 'approval_requested' as const } : {}),
+    };
   }
 
   /**
@@ -222,22 +238,15 @@ export async function confirmBooking(
   );
 
   // Only on the confirm that changed the status, so a repeat call never pings twice.
-  if (updated && options.notifyOwner)
-    await pushToOwners(businessId, {
-      title: 'New booking',
-      body: `${display.serviceName} with ${display.staffName}, ${booking.startsAt.toLocaleString('en-GB', {
-        timeZone: display.timezone,
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        hour: 'numeric',
-        minute: '2-digit',
-      })}`,
-      channel: PUSH_CHANNEL.BOOKINGS,
-      route: '/',
-    }).catch((err) => logger.error({ err, businessId, bookingId }, 'could not notify owner of booking'));
+  const told = Boolean(updated && options.notifyOwner);
+  if (told && !options.deferOwnerPush)
+    await pushAboutBooking(
+      booking,
+      (facts) => bookingCreated(facts, { source: booking.source, depositPaid: options.depositPaid ?? false }),
+      display.timezone,
+    );
 
-  return { ok: true, changed: Boolean(updated), delivery };
+  return { ok: true, changed: Boolean(updated), delivery, ...(told ? { ownerEvent: 'created' as const } : {}) };
 }
 
 /** Consecutive visits share display reads and a customer link, while each message remains tracked. */
@@ -274,6 +283,7 @@ export async function confirmBookings(
       results.push(
         await confirmBooking(deps, businessId, booking.id, {
           notifyOwner,
+          deferOwnerPush: true,
           display: {
             businessName: business.name,
             timezone: business.timezone,
@@ -294,7 +304,41 @@ export async function confirmBookings(
       results.push({ ok: false, reason: 'not_found' });
     }
   }
+  await tellOwnerOnce(bookings, results, business.timezone);
   return results;
+}
+
+/**
+ * One push for a multi-service visit, about its first appointment: "3 services
+ * from 4:00 pm", not three pings. Approval requests are grouped the same way.
+ */
+async function tellOwnerOnce(
+  bookings: { id: string }[],
+  results: ConfirmResult[],
+  timezone: string,
+): Promise<void> {
+  for (const event of ['created', 'approval_requested'] as const) {
+    const told = bookings.filter((_, i) => {
+      const result = results[i];
+      return result?.ok === true && result.ownerEvent === event;
+    });
+    if (!told.length) continue;
+    const services = told.length;
+    const first = await Booking.findById(told[0]!.id)
+      .select('businessId clientId serviceId staffId startsAt source approvalExpiresAt')
+      .lean()
+      .maxTimeMS(5000)
+      .catch(() => null);
+    if (!first) continue;
+    await pushAboutBooking(
+      first,
+      (facts) =>
+        event === 'created'
+          ? bookingCreated(facts, { source: first.source, services })
+          : approvalRequested(facts, { expiresAt: first.approvalExpiresAt ?? null, services }),
+      timezone,
+    );
+  }
 }
 
 /**

@@ -9,7 +9,7 @@ import {
 } from '@scalivo/shared';
 import { Business } from '../models/Business.js';
 import { logger } from '../lib/logger.js';
-import { clearSessionAlarm, raiseSessionAlarm } from './alert.js';
+import { announceRecovery, checkNumberChange, clearSessionAlarm, raiseSessionAlarm } from './alert.js';
 import { drain, queueDepth } from './outbound-queue.js';
 import { recordTransition } from './history.js';
 import { retryPending } from '../notifications/send.js';
@@ -108,7 +108,7 @@ export async function handleSessionStatus(
   );
 
   if (event.status === SESSION_STATUS.READY) {
-    await onSessionReady(deps, businessId, intent, previous);
+    await onSessionReady(deps, businessId, business.name, intent, previous);
     return;
   }
 
@@ -127,6 +127,7 @@ export async function handleSessionStatus(
 async function onSessionReady(
   deps: MonitorDeps,
   businessId: string,
+  businessName: string,
   intent: string,
   previous: string | undefined,
 ): Promise<void> {
@@ -134,7 +135,7 @@ async function onSessionReady(
     { _id: businessId },
     { $set: { 'whatsapp.intent': SESSION_INTENT.LIVE, 'whatsapp.reconnectAttempts': 0 } },
   );
-  await clearSessionAlarm(deps.redis, businessId);
+  await recoverSession(deps, businessId, businessName);
 
   if (previous !== SESSION_STATUS.READY) {
     logger.info({ businessId, from: previous, intent }, 'session recovered');
@@ -152,6 +153,19 @@ async function onSessionReady(
   // follows it, which is the order they would have arrived in.
   await drain(deps.redis, deps.provider, businessId);
   await retryPending(deps, businessId);
+}
+
+/**
+ * What every recovery does, whichever path noticed it (the ready webhook, or
+ * the reconcile pass when that webhook never came): clear the cooldown so a
+ * second outage alarms at once, tell the owner it is back if they were told it
+ * was down, and check the number did not change in the re-link.
+ */
+export async function recoverSession(deps: MonitorDeps, businessId: string, businessName: string): Promise<void> {
+  await clearSessionAlarm(deps.redis, businessId);
+  if (await announceRecovery(businessId, businessName)) {
+    await checkNumberChange(deps.provider, businessId, businessName);
+  }
 }
 
 async function onSessionLost(

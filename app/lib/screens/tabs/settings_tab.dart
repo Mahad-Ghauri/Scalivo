@@ -17,6 +17,7 @@ import '../business_profile_screen.dart';
 import '../plan_screen.dart';
 import '../../widgets/nav_row.dart';
 import '../../widgets/states.dart';
+import '../../notifications/device_notifications_card.dart';
 
 /// Settings, and specifically the reminder schedule.
 ///
@@ -155,6 +156,10 @@ class _SettingsTabState extends State<SettingsTab> {
           ]),
           const SizedBox(height: 24),
           _remindersCard(settings),
+          const SizedBox(height: 24),
+          // This phone's own notifications, deliberately after the customer
+          // "Reminders" card so the two are never read as one setting.
+          const DeviceNotificationsCard(),
           const SizedBox(height: 24),
           _bookingWindowCard(settings),
           const SizedBox(height: 26),

@@ -3,6 +3,7 @@ import { isSessionAlarm, type MessagingProvider, SESSION_INTENT, SESSION_STATUS 
 import { Business } from '../models/Business.js';
 import { logger } from '../lib/logger.js';
 import { raiseSessionAlarm } from './alert.js';
+import { recoverSession } from './monitor.js';
 import { drain, queueDepth } from './outbound-queue.js';
 import { recordTransition } from './history.js';
 
@@ -89,6 +90,11 @@ export async function reconcileOnce(deps: ReconcileDeps): Promise<void> {
         queuedMessages: await queueDepth(deps.redis, businessId),
       });
       continue;
+    }
+
+    // A recovery the webhook stream never delivered: same all-clear as the webhook path.
+    if (observed === SESSION_STATUS.READY && recorded !== SESSION_STATUS.READY) {
+      await recoverSession(deps, businessId, business.name);
     }
 
     // Healthy. A queue with anything in it means a recovery we missed — the

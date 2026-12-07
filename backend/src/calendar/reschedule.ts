@@ -16,6 +16,8 @@ import { toBooking } from '../bookings/create.js';
 import { alignToGrid, addMinutes, formatLocal } from '../lib/time.js';
 import { logger } from '../lib/logger.js';
 import { notifyClient, type NotifyDeps } from './notify.js';
+import { rescheduledByCustomer } from '../push/booking-events.js';
+import { pushAboutBooking } from '../bookings/owner-pushes.js';
 import { Business } from '../models/Business.js';
 import { isDuplicateKey } from '../lib/mongo.js';
 import { CapacityOccupancy } from '../models/CapacityOccupancy.js';
@@ -81,6 +83,12 @@ export interface RescheduleRequest {
   now?: Date;
   ignoreHoldToken?: string;
   clientId?: string;
+  /**
+   * Who moved it. The owner is told when the customer did (WhatsApp, their own
+   * page) and not when they did it themselves. Defaults from `clientId`, which
+   * only customer paths pass.
+   */
+  actor?: 'customer' | 'business';
 }
 
 /** Thrown inside the transaction to abort it with a reason the caller can render. */
@@ -271,6 +279,9 @@ export async function rescheduleReservation(
     { bookingId, businessId, from: previous, to: { staffId, startsAt } },
     'booking rescheduled',
   );
+
+  if ((request.actor ?? (request.clientId ? 'customer' : 'business')) === 'customer')
+    await pushAboutBooking(moved, (facts) => rescheduledByCustomer(facts, previous.startsAt));
 
   return { ok: true, booking: toBooking(moved), notified: false };
 }

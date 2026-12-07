@@ -7,6 +7,8 @@ import { forgetSession } from '../auth/sessions.js';
 import { param } from '../http/params.js';
 import { Business } from '../models/Business.js';
 import { User } from '../models/User.js';
+import { accessRemoved } from '../push/account-events.js';
+import { pushToOwners } from '../push/fcm.js';
 import { notFound, parse, reason, reasonOnly, record, requireObjectId } from './support.js';
 
 /**
@@ -99,13 +101,19 @@ export function mountOwnerRoutes(router: Router): void {
     const input = parse(transfer, req.body, res);
     if (!input) return;
     const businessId = param(req, 'businessId');
-    if (!(await Business.exists({ _id: businessId }))) return void notFound(res);
+    const business = await Business.findById(businessId).select('name').lean();
+    if (!business) return void notFound(res);
 
     const refuse = (message: string) => res.status(409).json({ error: message, fields: { email: message } });
     const existing = await User.findOne({ email: input.email }).select('role businessIds disabled').lean();
     if (existing && existing.role !== 'owner') return void refuse('That email belongs to a staff or admin account');
     if (existing?.disabled) return void refuse('That account is disabled');
     if (existing?.businessIds.includes(businessId)) return void refuse('That account already owns this business');
+
+    // Before anything changes: right now this business's owners are exactly the
+    // people losing it. Once the new owner is added a push would reach them too,
+    // and once the old ones are removed nothing would reach them at all.
+    await pushToOwners(businessId, accessRemoved({ businessName: business.name }));
 
     let newOwnerId: string;
     let setupLink: { url: string; expiresAt: Date } | null = null;

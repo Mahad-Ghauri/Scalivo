@@ -91,7 +91,13 @@ export interface TurnResult {
    */
   confirms?: string;
   confirmsSequence?: import('@scalivo/shared').Booking[];
+  /** The customer typed HELP (or asked for a person): the owner is told. */
   notifyOwner?: boolean;
+  /**
+   * The bot could not help and a person should: `stuck` when it gave up after
+   * repeated confusion, `waiting` when a customer already handed over wrote again.
+   */
+  ownerAlert?: 'stuck' | 'waiting';
 }
 
 /** Index into the list the customer is actually looking at. */
@@ -171,6 +177,8 @@ function invalid(ctx: TurnContext, conversation: Conversation, prompt: string): 
     return {
       replies: [copy.tooManyInvalid(ctx.businessName)],
       conversation: { ...conversation, state: CONVERSATION_STATE.HELP, invalidCount },
+      // The customer was just promised a person; without this nobody knows to be one.
+      ownerAlert: 'stuck',
     };
   }
 
@@ -1536,6 +1544,8 @@ export async function advance(redis: Redis, ctx: TurnContext): Promise<TurnResul
     // conversation ends with the payment link, and the next message starts a
     // fresh one. A stale one read back is dropped rather than stranding them.
     case CONVERSATION_STATE.HELP:
+      // Handed over and writing again: the bot stays out of it, the owner hears.
+      return { replies: [], conversation: null, ownerAlert: 'waiting' };
     case CONVERSATION_STATE.GREETING:
     case CONVERSATION_STATE.AWAITING_DEPOSIT:
     case CONVERSATION_STATE.AWAITING_REMINDER_REPLY: // handled at the top of advance()

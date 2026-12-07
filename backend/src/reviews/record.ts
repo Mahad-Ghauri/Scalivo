@@ -9,7 +9,8 @@ import { Business } from '../models/Business.js';
 import { Client } from '../models/Client.js';
 import { Review } from '../models/Review.js';
 import { Service } from '../models/Service.js';
-import { PUSH_CHANNEL, pushToOwners } from '../push/fcm.js';
+import { pushToOwners } from '../push/fcm.js';
+import { goodReviewPush, lowReviewPush } from '../push/customer-events.js';
 import { isDuplicateKey } from '../lib/mongo.js';
 import { logger } from '../lib/logger.js';
 
@@ -117,14 +118,16 @@ export async function recordRating(input: Rating): Promise<RatingResult> {
 
     // Fire-and-forget, deliberately: the review is written and the customer has
     // been thanked. A push that fails must not turn a recorded rating into an
-    // error the FSM reports back to them.
-    if (!published) {
-      void flagToOwner(businessId, {
-        rating,
-        authorName: authorNameOf(client?.displayName),
-        serviceName: service?.name ?? null,
-      });
-    }
+    // error the FSM reports back to them. Only the first rating of a visit gets
+    // here (a repeat lands on the duplicate key below), so each review pushes once.
+    void tellOwner(businessId, {
+      published,
+      rating,
+      authorName: authorNameOf(client?.displayName),
+      serviceName: service?.name ?? null,
+      bookingId,
+      clientId,
+    });
 
     return { ok: true, reviewId, published, alreadyRated: false };
   } catch (err) {
@@ -145,28 +148,34 @@ export async function recordRating(input: Rating): Promise<RatingResult> {
 }
 
 /**
- * The private half of SPEC §9.1 — the owner hears it before a stranger does.
+ * The private half of SPEC §9.1 — the owner hears an unhappy customer before a
+ * stranger does — and, quieter, the good news.
  *
  * On the BOOKINGS channel rather than SESSION_HEALTH. An unhappy customer is
  * important and not an emergency, and an alarm channel that also carries
  * important-but-not-urgent news stops being an alarm channel.
  */
-async function flagToOwner(
+async function tellOwner(
   businessId: string,
-  details: { rating: number; authorName: string; serviceName: string | null },
+  details: {
+    published: boolean;
+    rating: number;
+    authorName: string;
+    serviceName: string | null;
+    bookingId: string;
+    clientId: string;
+  },
 ): Promise<void> {
-  const business = await Business.findById(businessId).select('name');
-
-  await pushToOwners(businessId, {
-    title: `${business?.name ?? 'Your business'} — a customer wasn't happy`,
-    body:
-      `${details.authorName} rated ${details.serviceName ?? 'their appointment'} ` +
-      `${details.rating}/5. It has not been published — worth a call.`,
-    channel: PUSH_CHANNEL.BOOKINGS,
-    // No `route`: the Flutter app has no reviews screen yet, and a route it
-    // ignores is a promise the notification does not keep. The flagged list
-    // lives on the web dashboard — see reviews/routes.ts.
-  }).catch((err) => logger.error({ err, businessId }, 'could not flag a low rating to the owner'));
+  try {
+    if (details.published) {
+      await pushToOwners(businessId, goodReviewPush(details));
+      return;
+    }
+    const business = await Business.findById(businessId).select('name');
+    await pushToOwners(businessId, lowReviewPush({ ...details, businessName: business?.name ?? 'Your business' }));
+  } catch (err) {
+    logger.error({ err, businessId }, 'could not tell the owner about a review');
+  }
 }
 
 /**

@@ -22,6 +22,12 @@ class NoPush extends PushService {
   Future<void> deleteToken() async {}
 }
 
+class CountingPush extends NoPush {
+  var deleted = 0;
+  @override
+  Future<void> deleteToken() async => deleted++;
+}
+
 class PendingApi extends ApiClient {
   final calendarRequests = <Completer<CalendarView>>[];
   final clientRequests = <Completer<({List<ClientRow> clients, int total})>>[];
@@ -169,6 +175,32 @@ void main() {
       auth.dispose();
     },
   );
+
+  test('a rejected session stops this phone receiving its pushes', () async {
+    FlutterSecureStorage.setMockInitialValues({'scalivo.jwt': 'revoked-token'});
+    final push = CountingPush();
+    final api = ApiClient(
+      client: MockClient((_) async => http.Response('{}', 401)),
+    );
+    final auth = AuthController(api: api, push: push);
+    await auth.restore();
+    await Future<void>.delayed(Duration.zero);
+    expect(auth.status, AuthStatus.signedOut);
+    expect(push.deleted, greaterThanOrEqualTo(1));
+    auth.dispose();
+  });
+
+  test('an offline restore keeps the device registered', () async {
+    FlutterSecureStorage.setMockInitialValues({'scalivo.jwt': 'stored-token'});
+    final push = CountingPush();
+    final api = ApiClient(
+      client: MockClient((_) async => throw http.ClientException('offline')),
+    );
+    final auth = AuthController(api: api, push: push);
+    await auth.restore();
+    expect(push.deleted, 0);
+    auth.dispose();
+  });
 
   test('a disabled account sees why on sign-in, without a session expiry',
       () async {

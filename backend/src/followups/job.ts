@@ -15,7 +15,9 @@ import { Service } from '../models/Service.js';
 import { Staff } from '../models/Staff.js';
 import { nextAvailable } from '../bookings/availability.js';
 import { sendTracked, type SendDeps } from '../notifications/send.js';
-import { PUSH_CHANNEL, pushToOwners } from '../push/fcm.js';
+import { pushToOwners } from '../push/fcm.js';
+import { followUpLapsedPush } from '../push/customer-events.js';
+import { isWakingHour } from '../push/quiet-hours.js';
 import { toBusinessLocal } from '../lib/time.js';
 import { logger } from '../lib/logger.js';
 import * as copy from '../whatsapp/messages.js';
@@ -228,6 +230,9 @@ async function lapse(
   reason: string,
   now: Date,
 ) {
+  // The push is the point of a lapse, so it waits for waking hours. Checked
+  // before the claim: the status is left as it was and a later tick retries.
+  if (!isWakingHour(business.timezone, now)) return;
   const moved = await move(booking, from, {
     status: FOLLOW_UP_STATUS.LAPSED,
     lapsedReason: reason,
@@ -239,21 +244,17 @@ async function lapse(
     Service.findById(booking.followUp!.serviceId).select('name').lean(),
   ]);
   const who = booking.appointmentHolderName ?? client?.displayName ?? client?.phone ?? 'A customer';
-  await pushToOwners(String(business._id), {
-    title: `Follow-up: contact ${who}`,
-    body: `${service?.name ?? 'Their follow-up'} is due and isn't booked. ${REASON[reason] ?? ''}`.trim(),
-    channel: PUSH_CHANNEL.BOOKINGS,
-    route: '/follow-ups',
-  });
+  await pushToOwners(
+    String(business._id),
+    followUpLapsedPush({
+      who,
+      serviceName: service?.name ?? null,
+      reason,
+      bookingId: String(booking._id),
+      clientId: booking.clientId,
+    }),
+  );
 }
-
-const REASON: Record<string, string> = {
-  no_reply: "They didn't reply.",
-  opted_out: 'They opted out of WhatsApp messages.',
-  unreachable: 'No WhatsApp number on file.',
-  service_retired: 'That service is no longer active.',
-  visit_not_marked_complete: 'The visit was never marked complete.',
-};
 
 /** Conditional transition. Returns false if another tick got there first. */
 async function move(booking: BookingDoc, from: string, set: Record<string, unknown>) {

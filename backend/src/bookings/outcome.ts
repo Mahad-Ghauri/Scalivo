@@ -7,6 +7,8 @@ import { BookingAudit } from '../models/BookingAudit.js';
 import { recordOutcome } from '../crm/profile.js';
 import { logger } from '../lib/logger.js';
 import { settleDeposit, type OutcomeActor } from '../payments/settle.js';
+import { cancelledByCustomer } from '../push/booking-events.js';
+import { pushAboutBooking } from './owner-pushes.js';
 
 /**
  * Marking an appointment done, missed, or confirmed.
@@ -162,6 +164,13 @@ export async function setBookingOutcome(
   ).catch((err) => logger.error({ err, businessId, bookingId }, 'could not settle the deposit'));
 
   logger.info({ bookingId, businessId, outcome }, 'booking outcome recorded');
+
+  // The one place every customer cancellation passes (WhatsApp CANCEL, a
+  // reminder reply, their own page), on the write that made it true — so the
+  // owner hears once, and never about a cancellation they made themselves.
+  if (outcome === BOOKING_STATUS.CANCELLED && options.actor === 'customer')
+    await pushAboutBooking(booking, cancelledByCustomer);
+
   return { ok: true, changed: true };
 }
 

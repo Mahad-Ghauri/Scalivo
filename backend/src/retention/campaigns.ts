@@ -1,5 +1,6 @@
 import {
   CAMPAIGN_STATUS,
+  DELIVERY_STATUS,
   NOTIFICATION_KIND,
   type CampaignAudience,
   type CampaignSummary,
@@ -9,6 +10,8 @@ import { Campaign } from '../models/Campaign.js';
 import { Notification } from '../models/Notification.js';
 import { ClientProfile } from '../models/ClientProfile.js';
 import { logger } from '../lib/logger.js';
+import { pushToOwners } from '../push/fcm.js';
+import { campaignFinishedPush, campaignStalledPush } from '../push/customer-events.js';
 import * as copy from '../whatsapp/messages.js';
 import { sendTracked, type SendDeps } from '../notifications/send.js';
 import { buildAudience, type Recipient } from './audience.js';
@@ -136,7 +139,11 @@ export async function drainCampaign(
   if (!campaign || campaign.status !== CAMPAIGN_STATUS.SENDING) return 0;
 
   const business = await Business.findById(campaign.businessId).select('timezone whatsapp.sessionId');
-  if (!business?.whatsapp?.sessionId) return 0;
+  if (!business?.whatsapp?.sessionId) {
+    // It would otherwise sit at "sending" forever without a word.
+    if (business) await tellStalled(campaign.businessId, campaignId);
+    return 0;
+  }
 
   const timezone = business.timezone ?? 'Asia/Karachi';
   const { recipients } = await buildAudience(
@@ -203,13 +210,31 @@ async function send(
   return true;
 }
 
-/** Mark it done once every recipient has been attempted. */
+/**
+ * Mark it done once every recipient has been attempted, and tell the owner.
+ * The status flip is the claim: only the pass that made it pushes.
+ */
 async function finish(campaignId: string, attempted: number, recipients: number): Promise<void> {
-  await Campaign.updateOne(
+  const campaign = await Campaign.findOneAndUpdate(
     { _id: campaignId, status: CAMPAIGN_STATUS.SENDING },
     { $set: { status: CAMPAIGN_STATUS.SENT, completedAt: new Date() } },
-  );
+  )
+    .select('businessId')
+    .lean();
   logger.info({ campaignId, attempted, recipients }, 'campaign finished');
+  if (!campaign) return;
+  const sent = await Notification.countDocuments({ campaignId, status: { $nin: [DELIVERY_STATUS.FAILED, DELIVERY_STATUS.SKIPPED] } });
+  await pushToOwners(campaign.businessId, campaignFinishedPush({ campaignId, sent }));
+}
+
+/** Once per campaign, claimed by the marker. */
+async function tellStalled(businessId: string, campaignId: string): Promise<void> {
+  const claimed = await Campaign.updateOne(
+    { _id: campaignId, stalledNotifiedAt: null },
+    { $set: { stalledNotifiedAt: new Date() } },
+  );
+  if (claimed.modifiedCount === 0) return;
+  await pushToOwners(businessId, campaignStalledPush({ campaignId }));
 }
 
 /**

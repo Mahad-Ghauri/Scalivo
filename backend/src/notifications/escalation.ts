@@ -1,11 +1,10 @@
 import { BOOKING_STATUS, DELIVERY_STATUS, NOTIFICATION_KIND } from '@scalivo/shared';
 import { Booking } from '../models/Booking.js';
 import { Business } from '../models/Business.js';
-import { Client } from '../models/Client.js';
 import { Notification } from '../models/Notification.js';
-import { Service } from '../models/Service.js';
-import { PUSH_CHANNEL, pushToOwners } from '../push/fcm.js';
-import { addMinutes, formatLocal } from '../lib/time.js';
+import { reminderUndelivered, unconfirmed } from '../push/booking-events.js';
+import { pushAboutBooking } from '../bookings/owner-pushes.js';
+import { addMinutes } from '../lib/time.js';
 import { logger } from '../lib/logger.js';
 
 /**
@@ -140,29 +139,10 @@ async function claim(
 async function alert(
   businessId: string,
   timezone: string,
-  booking: { _id: unknown; clientId: string; serviceId: string; startsAt: Date },
+  booking: { _id: unknown; businessId: string; clientId: string; serviceId: string; staffId?: string | null; startsAt: Date },
   kind: 'unconfirmed' | 'undelivered',
 ): Promise<void> {
-  const [client, service] = await Promise.all([
-    Client.findById(booking.clientId).select('displayName phone').lean(),
-    Service.findById(booking.serviceId).select('name').lean(),
-  ]);
-  const who = client?.displayName ?? client?.phone ?? 'A customer';
-  const what = `${service?.name ?? 'appointment'} ${formatLocal(booking.startsAt, timezone)}`;
-
-  const message =
-    kind === 'unconfirmed'
-      ? { title: `${who} hasn't confirmed`, body: `${what}. Tap to call or message them.` }
-      : {
-          title: `Reminder didn't reach ${who}`,
-          body: `${what}. They may not know. Tap to contact them.`,
-        };
-
-  await pushToOwners(businessId, {
-    ...message,
-    channel: PUSH_CHANNEL.BOOKINGS,
-    route: '/appointments',
-  });
+  await pushAboutBooking(booking, kind === 'unconfirmed' ? unconfirmed : reminderUndelivered, timezone);
   logger.info({ businessId, bookingId: String(booking._id), kind }, 'owner escalation sent');
 }
 

@@ -15,7 +15,8 @@ const DAY = 24 * 60 * 60 * 1000;
 /** Renewal reminders (billing/renewals.ts): once per stage per paid period. */
 describe.skipIf(!ready)('renewal reminders', () => {
   const stamp = Date.now();
-  const now = new Date();
+  /** Noon in Karachi (07:00 UTC) today: reminders only go out in waking hours. */
+  const now = new Date(new Date().setUTCHours(7, 0, 0, 0));
   let id: string;
 
   /** Pushes this suite's business received, ignoring any other data in the DB. */
@@ -52,6 +53,8 @@ describe.skipIf(!ready)('renewal reminders', () => {
         body: expect.stringContaining('Rs 6,999 for your Pro plan'),
         channel: 'scalivo.account',
         route: '/plan',
+        kind: 'billing.due',
+        collapseKey: `renewal:${id}`,
       }),
     ]);
     expect((await Business.findById(id).lean())?.renewalReminders?.due).toEqual(paidUntil);
@@ -108,6 +111,21 @@ describe.skipIf(!ready)('renewal reminders', () => {
     // A yearly payment, then a refund: the refund is not the price.
     await SubscriptionPayment.create([payment(7_198_800, 10), payment(-100_000, 1)]);
     expect(await renewalAmountMinor(id, 'pro')).toBe(7_198_800);
+  });
+
+  it('waits for waking hours in the business timezone, then sends', async () => {
+    await setPaidUntil(new Date(now.getTime() + 2 * DAY));
+    // 22:00 UTC is 03:00 in Karachi.
+    const night = new Date(now.getTime() + 15 * 60 * 60 * 1000);
+    await sendRenewalReminders(night);
+    expect(pushes()).toEqual([]);
+    expect((await Business.findById(id).lean())?.renewalReminders?.due).toBeNull();
+
+    // The same instant is 17:00 in New York: a business there is reminded.
+    await Business.updateOne({ _id: id }, { $set: { timezone: 'America/New_York' } });
+    await sendRenewalReminders(night);
+    expect(pushes()).toHaveLength(1);
+    await Business.updateOne({ _id: id }, { $set: { timezone: 'Asia/Karachi' } });
   });
 
   it('never double-sends when two ticks overlap', async () => {

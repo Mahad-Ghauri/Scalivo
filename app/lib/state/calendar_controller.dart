@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../format.dart';
+import '../notifications/reminder_coordinator.dart';
 
 /// The diary the owner is looking at.
 ///
@@ -256,6 +257,7 @@ class CalendarController extends ChangeNotifier {
         staffId: staffId,
         override: override,
       );
+      ReminderCoordinator.bookingsChanged();
       await load(quiet: true);
       return (error: null, notified: result.notified);
     } on ApiException catch (err) {
@@ -349,6 +351,7 @@ class CalendarController extends ChangeNotifier {
         endsAt: endsAt,
         reason: reason,
       );
+      ReminderCoordinator.bookingsChanged();
       await load(quiet: true);
       return (error: null, affected: result.affectedBookings);
     } on ApiException catch (err) {
@@ -362,6 +365,9 @@ class CalendarController extends ChangeNotifier {
   Future<ApiException?> _mutate(Future<void> Function() action) async {
     try {
       await action();
+      // This phone's appointment reminders follow the calendar (walk-ins,
+      // cancellations, outcomes and approvals all pass through here).
+      ReminderCoordinator.bookingsChanged();
       await load(quiet: true);
       return null;
     } on ApiException catch (err) {

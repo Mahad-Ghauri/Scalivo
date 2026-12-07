@@ -2,8 +2,9 @@ import { PLANS, type Plan } from '@scalivo/shared';
 import { logger } from '../lib/logger.js';
 import { Business } from '../models/Business.js';
 import { SubscriptionPayment } from '../models/SubscriptionPayment.js';
-import { PUSH_CHANNEL, pushToOwners } from '../push/fcm.js';
-import { formatPrice } from '../whatsapp/messages.js';
+import { GRACE_DAYS, renewalDue, renewalOverdue } from '../push/account-events.js';
+import { pushToOwners } from '../push/fcm.js';
+import { isWakingHour } from '../push/quiet-hours.js';
 
 /**
  * Renewal reminders (admin/ADMIN_RESPONSIBILITIES.md §1.5), as a push to the
@@ -11,19 +12,17 @@ import { formatPrice } from '../whatsapp/messages.js';
  *  - due: in the 5 days before the paid period ends;
  *  - grace: once in the 7-day grace period after it ends unpaid.
  *
+ * Sent only in waking hours in the business's own timezone; outside them the
+ * stage is left unclaimed and the next hourly tick tries again.
+ *
  * Moving an unpaid business to Growth when grace ends stays a manual admin
  * step. Businesses that never paid (trials, pilots) get nothing.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DUE_DAYS = 5;
-const GRACE_DAYS = 7;
 const BATCH = 500;
 const INTERVAL_MS = 60 * 60 * 1000;
-/** The app screen a tap opens. */
-const ROUTE = '/plan';
-
-const dayMonth = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' });
 
 /** What the owner is asked to pay: their last payment, else the plan's monthly price. */
 export async function renewalAmountMinor(businessId: string, plan: string | null | undefined): Promise<number> {
@@ -42,7 +41,7 @@ async function remind(stage: Stage, now: Date): Promise<number> {
       ? { $gt: now, $lte: new Date(now.getTime() + DUE_DAYS * DAY_MS) }
       : { $gte: new Date(now.getTime() - GRACE_DAYS * DAY_MS), $lte: now };
   const businesses = await Business.find({ paidUntil: window })
-    .select('plan paidUntil renewalReminders')
+    .select('plan paidUntil renewalReminders timezone')
     .limit(BATCH)
     .lean();
 
@@ -50,6 +49,9 @@ async function remind(stage: Stage, now: Date): Promise<number> {
   for (const b of businesses) {
     const paidUntil = b.paidUntil!;
     if (b.renewalReminders?.[stage]?.getTime() === paidUntil.getTime()) continue;
+    const timezone = b.timezone ?? 'Asia/Karachi';
+    // Before the claim, so a stage skipped at night is still unclaimed next tick.
+    if (!isWakingHour(timezone, now)) continue;
     // The claim: only the tick that flips the marker sends, so overlapping
     // ticks or instances never remind twice.
     const claimed = await Business.updateOne(
@@ -59,19 +61,8 @@ async function remind(stage: Stage, now: Date): Promise<number> {
     if (claimed.modifiedCount !== 1) continue;
 
     const businessId = String(b._id);
-    const plan = PLANS[(b.plan as Plan) in PLANS ? (b.plan as Plan) : 'growth'];
-    const amount = formatPrice(await renewalAmountMinor(businessId, b.plan));
-    const message =
-      stage === 'due'
-        ? {
-            title: `Scalivo payment due ${dayMonth(paidUntil)}`,
-            body: `${amount} for your ${plan.name} plan. Pay by bank transfer, Raast, JazzCash or Easypaisa, then send the transaction ID to Scalivo on WhatsApp.`,
-          }
-        : {
-            title: 'Scalivo payment overdue',
-            body: `${amount} for your ${plan.name} plan is overdue. If it is not paid by ${dayMonth(new Date(paidUntil.getTime() + GRACE_DAYS * DAY_MS))}, the business moves to Growth. Customers can still book.`,
-          };
-    await pushToOwners(businessId, { ...message, channel: PUSH_CHANNEL.ACCOUNT, route: ROUTE });
+    const args = { businessId, plan: b.plan, amountMinor: await renewalAmountMinor(businessId, b.plan), paidUntil, timezone };
+    await pushToOwners(businessId, stage === 'due' ? renewalDue(args) : renewalOverdue(args));
     sent += 1;
   }
   if (businesses.length === BATCH) logger.warn({ stage }, 'renewal reminders: batch full, rest next tick');

@@ -10,6 +10,8 @@ import { Business } from '../models/Business.js';
 import { Review } from '../models/Review.js';
 import { PAYMENT_METHODS, SubscriptionPayment } from '../models/SubscriptionPayment.js';
 import { User } from '../models/User.js';
+import { listingChanged, paymentRecorded, planChanged, reviewHidden } from '../push/account-events.js';
+import { pushToOwners } from '../push/fcm.js';
 import { mountClientRoutes } from './clients.js';
 import { mountImageRoutes } from './images.js';
 import { mountOwnerRoutes, ownerRows } from './owners.js';
@@ -217,7 +219,7 @@ export function createAdminRouter(): Router {
     const input = parse(planChange, req.body, res);
     if (!input) return;
     const businessId = param(req, 'businessId');
-    const before = await Business.findById(businessId).select('plan trialEndsAt').lean();
+    const before = await Business.findById(businessId).select('plan trialEndsAt timezone').lean();
     if (!before) {
       res.status(404).json({ error: 'not found' });
       return;
@@ -234,6 +236,15 @@ export function createAdminRouter(): Router {
         ...(input.trialEndsAt !== undefined && { trialEndsAt: { from: before.trialEndsAt ?? null, to: set.trialEndsAt } }),
       },
     });
+    await pushToOwners(
+      businessId,
+      planChanged({
+        from: before.plan ?? null,
+        to: input.plan,
+        trialEndsAt: set.trialEndsAt as Date | null | undefined,
+        timezone: before.timezone ?? 'Asia/Karachi',
+      }),
+    );
     res.json(await planSummary(businessId));
   });
 
@@ -277,6 +288,11 @@ export function createAdminRouter(): Router {
       reason: input.note ?? `${input.method} ${input.transactionId}`,
       detail: { amountMinor: input.amountMinor, transactionId: input.transactionId },
     });
+    const after = await Business.findById(businessId).select('paidUntil timezone').lean();
+    await pushToOwners(
+      businessId,
+      paymentRecorded({ amountMinor: input.amountMinor, paidUntil: after?.paidUntil ?? null, timezone: after?.timezone ?? 'Asia/Karachi' }),
+    );
     res.status(201).json(paymentRow(payment.toObject()));
   });
 
@@ -310,6 +326,7 @@ export function createAdminRouter(): Router {
       return;
     }
     await record(res, { action: input.removed ? 'listing.remove' : 'listing.restore', businessId, reason: input.reason });
+    await pushToOwners(businessId, listingChanged({ removed: input.removed, reason: input.reason }));
     res.status(204).end();
   });
 
@@ -359,6 +376,7 @@ export function createAdminRouter(): Router {
       return;
     }
     await record(res, { action: 'review.hide', businessId: review.businessId, targetId: reviewId, reason: input.reason });
+    await pushToOwners(review.businessId, reviewHidden({ authorName: review.authorName, reason: input.reason }));
     res.status(204).end();
   });
 

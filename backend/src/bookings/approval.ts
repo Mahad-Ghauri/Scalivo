@@ -3,13 +3,15 @@ import { Booking } from '../models/Booking.js';
 import { setBookingOutcome } from './outcome.js';
 import { notifyClient, type NotifyDeps } from '../calendar/notify.js';
 import { logger } from '../lib/logger.js';
+import { approvalExpired } from '../push/booking-events.js';
+import { pushAboutBooking } from './owner-pushes.js';
 
 export async function expireApprovalRequests(deps: NotifyDeps, now = new Date()): Promise<number> {
   const due = await Booking.find({
     status: BOOKING_STATUS.AWAITING_APPROVAL,
     approvalExpiresAt: { $lte: now },
   })
-    .select('_id businessId clientId')
+    .select('_id businessId clientId serviceId staffId startsAt')
     .sort({ approvalExpiresAt: 1 })
     .limit(100)
     .lean()
@@ -24,6 +26,7 @@ export async function expireApprovalRequests(deps: NotifyDeps, now = new Date())
     );
     if (!result.ok) continue;
     expired++;
+    await pushAboutBooking(booking, approvalExpired);
     await notifyClient(
       deps,
       booking.businessId,

@@ -21,6 +21,10 @@ tz.Location _location(String timezone) {
   return tz.getLocation(timezone);
 }
 
+/// The IANA zone a business runs on, for scheduling at a business-local wall
+/// time (the morning list at 8:00 in Karachi, whatever the phone says).
+tz.Location businessLocation(String timezone) => _location(timezone);
+
 DateTime businessTime(DateTime instant, {String timezone = 'Asia/Karachi'}) =>
     tz.TZDateTime.from(instant, _location(timezone));
 

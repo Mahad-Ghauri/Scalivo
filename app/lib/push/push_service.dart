@@ -40,11 +40,102 @@ abstract final class PushChannels {
   /// ring like the WhatsApp-down alarm. Default importance, no sound override.
   static const account = 'scalivo.account';
   static const accountName = 'Account and billing';
+
+  /// Local reminders scheduled on this phone: an appointment coming up, the
+  /// morning list, visits left unmarked. High importance (a heads-up banner):
+  /// "your 4pm is in 15 minutes" is only useful if it is seen in time. Its own
+  /// channel so muting booking pushes does not silence the reminders.
+  static const reminders = 'scalivo.reminders';
+  static const remindersName = 'Appointment reminders';
+}
+
+/// Notification ids below this are pushes drawn in the foreground; local
+/// reminders use ids from here up, so the two never replace each other.
+const kLocalNotificationIdBase = 1 << 30;
+
+/// A stable id for [key] below [kLocalNotificationIdBase] (FNV-1a), so the same
+/// event — "booking X cancelled" — replaces its earlier notification instead of
+/// stacking a second one.
+int pushNotificationId(String key) {
+  var hash = 0x811c9dc5;
+  for (final unit in key.codeUnits) {
+    hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+  }
+  return hash % kLocalNotificationIdBase;
+}
+
+/// Where a notification may send the owner, parsed and validated.
+///
+/// Both pushes and local reminders route through this, so a payload can only
+/// ever name an allow-listed screen and well-formed ids.
+class PushTarget {
+  const PushTarget(this.path, {this.businessId, this.bookingId, this.clientId, this.at});
+
+  final String path;
+  final String? businessId;
+  final String? bookingId;
+  final String? clientId;
+
+  /// The appointment's start, for `/appointment`: which calendar day to open.
+  final DateTime? at;
+
+  static final _businessId = RegExp(r'^[a-zA-Z0-9_-]{1,80}$');
+  static final _objectId = RegExp(r'^[a-f0-9]{24}$');
+
+  /// Parses a route string such as `/appointment?bookingId=…&at=…`. Null when
+  /// the path is not allow-listed, any value is malformed, a query key is
+  /// unknown, or a route's required id is missing.
+  static PushTarget? parse(String route) {
+    if (route.length > 400) return null;
+    final uri = Uri.tryParse(route);
+    if (uri == null || uri.hasScheme || uri.hasAuthority || uri.hasFragment || !kPushRoutes.contains(uri.path)) {
+      return null;
+    }
+    const allowed = {'businessId', 'bookingId', 'clientId', 'at'};
+    final params = uri.queryParametersAll;
+    if (params.keys.any((k) => !allowed.contains(k)) || params.values.any((v) => v.length != 1)) return null;
+    final q = uri.queryParameters;
+    final businessId = q['businessId'];
+    final bookingId = q['bookingId'];
+    final clientId = q['clientId'];
+    final at = q['at'] == null ? null : DateTime.tryParse(q['at']!);
+    if (businessId != null && !_businessId.hasMatch(businessId)) return null;
+    if (bookingId != null && !_objectId.hasMatch(bookingId)) return null;
+    if (clientId != null && !_objectId.hasMatch(clientId)) return null;
+    if (q['at'] != null && at == null) return null;
+    if (uri.path == '/appointment' && (bookingId == null || at == null)) return null;
+    if (uri.path == '/client' && clientId == null) return null;
+    return PushTarget(uri.path, businessId: businessId, bookingId: bookingId, clientId: clientId, at: at);
+  }
+
+  /// The route string, as a notification payload carries it.
+  String toRoute() {
+    final query = <String, String>{
+      'businessId': ?businessId,
+      'bookingId': ?bookingId,
+      'clientId': ?clientId,
+      'at': ?at?.toUtc().toIso8601String(),
+    };
+    return query.isEmpty ? path : Uri(path: path, queryParameters: query).toString();
+  }
 }
 
 /// The only paths a notification may open. Anything else is ignored, so a
 /// push payload can never send the owner somewhere arbitrary.
-const kPushRoutes = ['/qr', '/briefings', '/appointments', '/follow-ups', '/plan'];
+const kPushRoutes = [
+  '/qr',
+  '/briefings',
+  '/appointments',
+  '/appointment',
+  '/follow-ups',
+  '/plan',
+  '/client',
+  '/reviews',
+  '/grow',
+  '/setup',
+  '/profile',
+  '/photos',
+];
 
 /// Data-payload key the backend sets so the app knows where to send someone.
 ///
@@ -80,6 +171,18 @@ class PushService {
   /// background tap, flutter_local_notifications delivers this one — and an
   /// alarm that opens the QR screen only when the app was closed is a trap.
   static void Function(String route)? _tapHandler;
+  static Future<void>? _channelsReady;
+  static final _foregroundData = StreamController<Map<String, String>>.broadcast();
+
+  /// The data of every push that arrives while the app is open. The reminder
+  /// scheduler listens for booking changes here to reschedule.
+  static Stream<Map<String, String>> get foregroundData => _foregroundData.stream;
+
+  /// iOS draws foreground pushes itself (see [_initialise]); Android does not,
+  /// so the app draws them. Web has neither local notifications nor channels.
+  static bool get _drawsForegroundPushes => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  static bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
   void Function(String route)? _handler;
   StreamSubscription<RemoteMessage>? _opened, _foreground;
   bool _disposed = false;
@@ -99,6 +202,17 @@ class PushService {
     try {
       await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
       FirebaseMessaging.onBackgroundMessage(_onBackgroundMessage);
+      // iOS: let the system show a push that arrives while the app is open, as
+      // it would in the background. The app then does not draw its own copy
+      // ([_drawsForegroundPushes]), so there is exactly one. Sound plays only
+      // when the push asks for it (the WhatsApp-down alarm).
+      if (_isIOS) {
+        await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+      }
     } catch (_) {
       _initialising = null;
       rethrow;
@@ -139,6 +253,13 @@ class PushService {
       // login, once the owner has committed to the app — beats asking on first
       // launch, when a stranger's permission dialog is easy to dismiss.
       final settings = await FirebaseMessaging.instance.requestPermission();
+      // Local reminders use the same permission on Android; iOS asks for them
+      // separately. Both are asked here, at sign-in, never on first launch.
+      if (_isIOS) {
+        await _local
+            .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
+            ?.requestPermissions(alert: true, badge: true, sound: true);
+      }
       if (settings.authorizationStatus == AuthorizationStatus.denied) {
         debugPrint('[push] notifications denied — the owner will not get outage alerts');
         return null;
@@ -153,13 +274,38 @@ class PushService {
     }
   }
 
+  /// The route a push's data asks for, with its ids, or null.
+  ///
+  /// The backend sends `route`, `businessId`, and when it has them `bookingId`,
+  /// `clientId` and `startsAt`. An appointment push whose booking is missing or
+  /// malformed still opens the appointment list rather than nothing.
   static String? notificationRoute(Map<String, dynamic> data) {
     final route = data[kPushRoute];
-    final businessId = data['businessId'];
     if (route is! String || !kPushRoutes.contains(route)) return null;
-    if (businessId == null) return route;
-    if (businessId is! String || !RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(businessId)) return null;
-    return Uri(path: route, queryParameters: {'businessId': businessId}).toString();
+    String? text(String key) => data[key] is String ? data[key] as String : null;
+    final businessId = data['businessId'];
+    if (businessId != null && businessId is! String) return null;
+    final query = <String, String>{
+      if (businessId != null) 'businessId': businessId as String,
+      if (route == '/appointment' && text('bookingId') != null) 'bookingId': text('bookingId')!,
+      if (route == '/appointment' && text('startsAt') != null) 'at': text('startsAt')!,
+      if (route == '/client' && text('clientId') != null) 'clientId': text('clientId')!,
+    };
+    final candidate = query.isEmpty ? route : Uri(path: route, queryParameters: query).toString();
+    final target = PushTarget.parse(candidate);
+    if (target != null) return target.toRoute();
+    if (route == '/appointment') {
+      return PushTarget.parse(Uri(path: '/appointments', queryParameters: {if (businessId != null) 'businessId': businessId as String}).toString())?.toRoute();
+    }
+    return null;
+  }
+
+  /// The route of the local notification that launched the app, if one did.
+  static String? launchRoute(NotificationAppLaunchDetails? details) {
+    if (details == null || !details.didNotificationLaunchApp) return null;
+    final payload = details.notificationResponse?.payload;
+    if (payload == null || payload.isEmpty) return null;
+    return PushTarget.parse(payload)?.toRoute();
   }
 
   /// Called when a notification is tapped, and when one launched the app.
@@ -186,9 +332,19 @@ class PushService {
         final route = initial == null ? null : notificationRoute(initial.data);
         if (route != null) handler(route);
 
+        // The same, for a LOCAL notification (a reminder, or a push the app
+        // drew while open) tapped after the app was killed.
+        if (!kIsWeb) {
+          await _channelsReady;
+          final launch = await _local.getNotificationAppLaunchDetails().timeout(_timeout);
+          if (_disposed) return;
+          final localRoute = launchRoute(launch);
+          if (localRoute != null) handler(localRoute);
+        }
+
         // Foregrounded messages draw no system notification on Android, so
         // there is nothing to tap unless we draw it ourselves.
-        _foreground = FirebaseMessaging.onMessage.listen(_showForeground);
+        _foreground = FirebaseMessaging.onMessage.listen(_onForegroundMessage);
       } catch (err) {
         debugPrint('[push] could not attach notification handlers');
       }
@@ -198,14 +354,23 @@ class PushService {
   /// Creates the channels above. Android needs them to exist before the
   /// first notification arrives, or it silently uses a default channel — and a
   /// default channel is one the owner can mute along with everything else.
-  Future<void> ensureChannels() async {
+  Future<void> ensureChannels() => _channelsReady ??= _ensureChannels();
+
+  Future<void> _ensureChannels() async {
+    if (kIsWeb) return;
     try {
       await _init().timeout(_timeout);
 
       await _local.initialize(
         const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-          iOS: DarwinInitializationSettings(),
+          android: AndroidInitializationSettings('@drawable/ic_stat_scalivo'),
+          // No permission prompt on first launch, to a stranger on the welcome
+          // screen: [token] asks at sign-in, when the owner has a reason to say yes.
+          iOS: DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+          ),
         ),
         onDidReceiveNotificationResponse: (response) {
           final route = response.payload;
@@ -255,12 +420,28 @@ class PushService {
           importance: Importance.defaultImportance,
         ),
       );
+
+      await android.createNotificationChannel(
+        const AndroidNotificationChannel(
+          PushChannels.reminders,
+          PushChannels.remindersName,
+          description: 'Reminders on this phone before each appointment, and your day at a glance.',
+          importance: Importance.high,
+        ),
+      );
     } catch (err) {
       debugPrint('[push] could not create channels');
     }
   }
 
   /// Draw a notification for a message that arrived while the app was open.
+  void _onForegroundMessage(RemoteMessage message) {
+    _foregroundData.add({
+      for (final entry in message.data.entries) entry.key: '${entry.value}',
+    });
+    if (_drawsForegroundPushes) unawaited(_showForeground(message));
+  }
+
   Future<void> _showForeground(RemoteMessage message) async {
     final notification = message.notification;
     if (notification == null) return;
@@ -278,11 +459,16 @@ class PushService {
       PushChannels.sessionHealth => PushChannels.sessionHealthName,
       PushChannels.briefings => PushChannels.briefingsName,
       PushChannels.account => PushChannels.accountName,
+      PushChannels.reminders => PushChannels.remindersName,
       _ => PushChannels.bookingsName,
     };
 
+    // The same event replaces its earlier notification: a stable id and tag
+    // from what happened and to which booking/customer, not a random one.
+    final key = foregroundKey(message.data, fallback: message.messageId ?? '${notification.title}|${notification.body}');
+
     await _local.show(
-      notification.hashCode,
+      pushNotificationId(key),
       notification.title,
       notification.body,
       NotificationDetails(
@@ -291,10 +477,25 @@ class PushService {
           name,
           importance: isAlarm ? Importance.max : Importance.defaultImportance,
           priority: isAlarm ? Priority.high : Priority.defaultPriority,
+          tag: key,
+          // Long bodies ("Zara moved Facial from 4:00 to 6:00 pm") expand
+          // instead of being cut off at one line.
+          styleInformation: BigTextStyleInformation(notification.body ?? ''),
         ),
         iOS: const DarwinNotificationDetails(),
       ),
       payload: notificationRoute(message.data),
     );
+  }
+
+  /// What makes two pushes "the same notification": the event and its subject.
+  @visibleForTesting
+  static String foregroundKey(Map<String, dynamic> data, {required String fallback}) {
+    final kind = data['kind'];
+    final subject = data['bookingId'] ?? data['clientId'];
+    if (kind is String && kind.isNotEmpty) {
+      return subject is String ? '$kind:$subject' : '$kind:${data['businessId'] ?? ''}';
+    }
+    return fallback;
   }
 }
