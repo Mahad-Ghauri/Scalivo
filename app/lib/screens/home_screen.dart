@@ -110,7 +110,7 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
     final navHeight = 64 + 12 + bottom;
     return SheetScaffold(
       // Today's header carries the day's takings, so it is taller there.
-      heroHeight: (_tab == 0 ? 286 : 164) + MediaQuery.paddingOf(context).top,
+      heroHeight: (_tab == 0 ? 286 : (_tab == 1 || _tab == 2) && !largeText ? (_tab == 1 ? 196 : 202) : 164) + MediaQuery.paddingOf(context).top,
       fitHero: largeText,
       bottomBar: largeText ? _nav() : null,
       overlap: 0,
@@ -118,7 +118,8 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
         bottom: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-          child: Column(
+          child: _tab == 1 && !largeText ? const CalendarHeroHeader()
+              : _tab == 2 && !largeText ? const ClientsHeroHeader() : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(

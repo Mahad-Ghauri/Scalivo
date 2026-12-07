@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { BOOKING_STATUS } from '@scalivo/shared';
+import { BOOKING_STATUS, FOLLOW_UP_STATUS } from '@scalivo/shared';
 import { env } from '../config/env.js';
 import { Booking } from '../models/Booking.js';
 import { Business } from '../models/Business.js';
@@ -137,6 +137,40 @@ async function seed() {
         source: p.source,
       }),
     );
+  }
+
+  // Past visits with an open follow-up, so the Clients tab's "Due back" strip
+  // has people in it: one overdue, one due today, one later this week. Marked
+  // already offered and nudged, so the follow-up job has nothing to send.
+  const followUpNote = 'Preview follow-up';
+  await Booking.deleteMany({ businessId, clientId: { $in: clientIds }, 'followUp.note': followUpNote });
+  const day = 24 * 60;
+  for (const f of [
+    { client: 1, service: 'Hydrafacial', visitDaysAgo: 30, dueInDays: -2 },
+    { client: 3, service: 'Keratin treatment', visitDaysAgo: 42, dueInDays: 0 },
+    { client: 6, service: 'Gel manicure', visitDaysAgo: 18, dueInDays: 3 },
+  ]) {
+    const service = byName(f.service);
+    await Booking.create({
+      businessId,
+      staffId: areeba,
+      clientId: clientIds[f.client],
+      serviceId: String(service._id),
+      startsAt: fromNow(-f.visitDaysAgo * day),
+      durationMinutes: service.durationMinutes,
+      status: BOOKING_STATUS.COMPLETED,
+      priceMinor: service.priceMinor,
+      source: 'whatsapp',
+      followUp: {
+        dueAt: fromNow(f.dueInDays * day),
+        serviceId: String(service._id),
+        note: followUpNote,
+        status: FOLLOW_UP_STATUS.NUDGED,
+        setAt: fromNow(-f.visitDaysAgo * day),
+        offeredAt: fromNow(-day),
+        nudgedAt: fromNow(-60),
+      },
+    });
   }
 
   // Hold the grid for what is still to come, as a real booking would.

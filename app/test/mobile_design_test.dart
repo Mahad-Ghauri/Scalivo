@@ -311,8 +311,17 @@ void main() {
         expect(find.text(row).last.hitTestable(), findsOneWidget, reason: '$row under $tab');
       }
     }
-    await expectRows('Calendar', ['Search history']);
-    await expectRows('Clients', ['Follow-ups', 'Import']);
+    await tester.tap(find.text('Calendar').last);
+    await tester.pumpAndSettle();
+    for (final tool in ['Search history', 'Block time off', 'Choose date']) {
+      expect(find.byTooltip(tool).hitTestable(), findsOneWidget, reason: '$tool under Calendar');
+    }
+    await tester.tap(find.text('Clients').last);
+    await tester.pumpAndSettle();
+    for (final tool in ['Follow-ups', 'Import']) {
+      expect(find.byTooltip(tool).hitTestable(), findsOneWidget, reason: '$tool under Clients');
+    }
+    expect(find.bySemanticsLabel('Search clients'), findsOneWidget);
     await expectRows('Grow', ['Booking link & listing', 'Campaigns', 'Reviews', 'Analytics', 'Briefings']);
     await expectRows('Business', ['Services', 'Staff', 'Rooms & equipment', 'Business profile', 'Photos', 'Plan', 'Audit log', 'Booking window']);
     expect(tester.takeException(), isNull);
