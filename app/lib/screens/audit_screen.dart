@@ -10,6 +10,7 @@ import '../format.dart';
 import '../state/auth_controller.dart';
 import '../theme.dart';
 import '../widgets/owner_report_widgets.dart';
+import 'plan_screen.dart';
 
 /// The audit log: every booking, message, payment and change, who did it, and
 /// a PDF of the same report to save or send.
@@ -157,6 +158,18 @@ class _AuditScreenState extends State<AuditScreen> {
       error: _error,
       onRefresh: _load,
       children: [
+        // The PDF is a Pro feature; on Growth, point to the plan instead of a
+        // button the backend would refuse. The on-screen report stays.
+        if (!(context.read<AuthController>().business?.isPro ?? true))
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const PlanScreen()),
+            ),
+            icon: const Icon(Icons.lock_outline_rounded),
+            label: const Text('PDF export is on Pro'),
+          )
+        else
         Builder(
           builder: (origin) => FilledButton.icon(
             style: FilledButton.styleFrom(

@@ -15,9 +15,13 @@ import 'briefing_models.dart';
 import 'audit_models.dart';
 export 'audit_models.dart';
 import 'owner_booking_models.dart';
+import 'plan_models.dart';
+export 'plan_models.dart';
 import '../format.dart';
 
-enum ApiErrorKind { network, unauthorized, validation, conflict, server }
+/// [planRequired]: the business's plan does not include this (HTTP 402). The
+/// message says which plan does, so screens show it as-is next to an upgrade path.
+enum ApiErrorKind { network, unauthorized, validation, conflict, server, planRequired }
 
 /// Every failure the login and register screens are designed to show.
 ///
@@ -215,6 +219,10 @@ class ApiClient {
       timezone: current.timezone,
       whatsappStatus: json['status'] as String?,
       whatsappIntent: json['intent'] as String?,
+      // Not part of this response: keep what /auth/me said, or a Growth
+      // business would read as Pro after every status refresh.
+      plan: current.plan,
+      trialEndsAt: current.trialEndsAt,
     );
   }
 
@@ -1169,6 +1177,12 @@ class ApiClient {
       throw const ApiException(ApiErrorKind.network, 'No internet connection');
     }
     if (response.statusCode == 401) onUnauthorized?.call();
+    if (response.statusCode == 402) {
+      throw const ApiException(
+        ApiErrorKind.planRequired,
+        'The PDF activity report is part of the Pro plan.',
+      );
+    }
     if (response.statusCode != 200) {
       throw const ApiException(
         ApiErrorKind.server,
@@ -1288,6 +1302,10 @@ class ApiClient {
     '/grow/boost',
     BoostState.fromJson,
   );
+
+  /// Plan, limits and this month's usage.
+  Future<PlanSummary> plan(String businessId) =>
+      _growth(businessId, 'GET', '/plan', PlanSummary.fromJson);
 
   Future<GrowthBusiness> growthBusiness(String businessId) =>
       _growth(businessId, 'GET', '', GrowthBusiness.fromJson);
@@ -1511,6 +1529,11 @@ class ApiClient {
       413 || 415 => ApiException(
         ApiErrorKind.validation,
         serverMessage ?? 'That file cannot be uploaded',
+      ),
+      // A plan limit. The backend's wording names the plan that unlocks it.
+      402 => ApiException(
+        ApiErrorKind.planRequired,
+        serverMessage ?? 'This is part of the Pro plan.',
       ),
       429 || 503 => ApiException(
         ApiErrorKind.server,

@@ -22,6 +22,7 @@ import '../briefings_screen.dart';
 import '../appointments_screen.dart';
 import '../business_profile_screen.dart';
 import '../../state/clients_controller.dart';
+import '../plan_screen.dart';
 
 /// Settings, and specifically the reminder schedule.
 ///
@@ -134,6 +135,17 @@ class _SettingsTabState extends State<SettingsTab> {
             title: 'Your business',
             child: Column(
               children: [
+                _navRow(
+                  icon: Icons.workspace_premium_outlined,
+                  label: 'Plan',
+                  detail: auth.business?.plan == 'growth'
+                      ? 'Growth · see usage and upgrade'
+                      : 'Usage, limits and what is included',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const PlanScreen()),
+                  ),
+                ),
+                const Divider(height: 22, color: Sc.divider),
                 _navRow(
                   icon: Icons.storefront_outlined,
                   label: 'Business profile',

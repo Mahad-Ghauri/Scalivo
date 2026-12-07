@@ -20,6 +20,7 @@ import '../theme.dart';
 import '../widgets/sc_button.dart';
 import '../widgets/sc_dropdown.dart';
 import '../widgets/sc_field.dart';
+import 'plan_screen.dart';
 
 /// Someone is standing at the desk.
 ///
@@ -276,7 +277,21 @@ class _WalkInSheetState extends State<_WalkInSheet> {
                   ),
                   const SizedBox(height: 18),
                 ],
-                if (_additional.length < 4)
+                // A Pro feature: on Growth, say so instead of offering a button
+                // the backend would refuse.
+                if (_additional.isEmpty && !(context.read<AuthController>().business?.isPro ?? true))
+                  const Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Several treatments in one visit',
+                          style: TextStyle(color: Sc.slate),
+                        ),
+                      ),
+                      ProBadge(),
+                    ],
+                  )
+                else if (_additional.length < 4)
                   TextButton.icon(
                     onPressed: _busy
                         ? null

@@ -13,6 +13,7 @@ import '../widgets/owner_report_widgets.dart';
 import '../widgets/sc_button.dart';
 import 'campaign_screen.dart';
 import 'poster_screen.dart';
+import 'plan_screen.dart';
 
 class GrowScreen extends StatefulWidget {
   const GrowScreen({super.key});
@@ -221,9 +222,17 @@ class _GrowScreenState extends State<GrowScreen> {
                 const Text('Publish your business profile before boosting it.'),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Boost listing'),
+                title: (auth.business?.isPro ?? true)
+                    ? const Text('Boost listing')
+                    : const Row(
+                        children: [
+                          Text('Boost listing'),
+                          SizedBox(width: 8),
+                          ProBadge(),
+                        ],
+                      ),
                 value: boost.active,
-                onChanged: disabled || !business.published
+                onChanged: disabled || !business.published || !(auth.business?.isPro ?? true)
                     ? null
                     : (enabled) => _mutate(
                         () async {

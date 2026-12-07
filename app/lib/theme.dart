@@ -75,6 +75,16 @@ ThemeData buildScalivoTheme() {
   return base.copyWith(
     textTheme: base.textTheme.apply(bodyColor: Sc.ink, displayColor: Sc.ink),
     dividerColor: Sc.divider,
+    chipTheme: base.chipTheme.copyWith(
+      backgroundColor: Sc.chipFill,
+      selectedColor: Sc.tealSoft,
+      disabledColor: Sc.chipFill,
+      checkmarkColor: Sc.teal,
+      side: const BorderSide(color: Sc.fieldBorder),
+      labelStyle: base.textTheme.labelLarge?.copyWith(color: Sc.ink),
+      secondaryLabelStyle: base.textTheme.labelLarge?.copyWith(color: Sc.teal),
+      iconTheme: const IconThemeData(color: Sc.inkMuted, size: 18),
+    ),
     visualDensity: VisualDensity.standard,
     splashFactory: InkRipple.splashFactory,
   );

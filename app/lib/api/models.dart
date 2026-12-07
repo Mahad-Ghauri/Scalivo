@@ -24,6 +24,8 @@ class BusinessSummary {
     required this.whatsappStatus,
     required this.whatsappIntent,
     this.timezone = 'Asia/Karachi',
+    this.plan,
+    this.trialEndsAt,
   });
 
   final String id;
@@ -32,6 +34,15 @@ class BusinessSummary {
   final String timezone;
   final String? whatsappStatus;
   final String? whatsappIntent;
+
+  /// The plan in effect now ('growth' or 'pro'; Pro during a trial). null when
+  /// the backend predates plans, which it treats as Pro too.
+  final String? plan;
+  final DateTime? trialEndsAt;
+
+  /// Only Growth is limited. Used to label Pro features before the owner taps
+  /// them; the backend still decides (it answers 402 if a label is stale).
+  bool get isPro => plan != 'growth';
 
   factory BusinessSummary.fromJson(Map<String, dynamic> json) {
     final wa = json['whatsapp'] as Map<String, dynamic>? ?? const {};
@@ -42,6 +53,8 @@ class BusinessSummary {
       timezone: json['timezone'] as String? ?? 'Asia/Karachi',
       whatsappStatus: wa['status'] as String?,
       whatsappIntent: wa['intent'] as String?,
+      plan: json['plan'] as String?,
+      trialEndsAt: DateTime.tryParse(json['trialEndsAt'] as String? ?? ''),
     );
   }
 
