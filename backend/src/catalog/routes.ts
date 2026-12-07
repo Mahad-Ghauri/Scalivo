@@ -1,3 +1,5 @@
+import { PLANS, PLAN_FEATURE, effectivePlan } from '@scalivo/shared';
+import { businessHasFeature, loadPlanState, refuseFeature, refuseLimit } from '../billing/plan.js';
 import express, { type Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -66,6 +68,16 @@ const staffBody = z.object({
 
 const staffUpdate = staffBody.partial().extend({ active: z.boolean().optional() });
 
+/** Thrown inside the configuration transaction, so the count and the write are one decision. */
+class StaffLimitReached extends Error {}
+
+async function staffCap(businessId: string): Promise<number | null> {
+  return PLANS[effectivePlan(await loadPlanState(businessId))].maxStaff;
+}
+
+const staffLimitCopy = (max: number) =>
+  `Your plan includes up to ${max} active staff. Deactivate someone or upgrade to Pro for unlimited staff.`;
+
 /**
  * An id that is not a valid ObjectId makes Mongoose throw a CastError, which
  * Express turns into a 500. It is a 404 — the caller asked for something that
@@ -110,6 +122,13 @@ export function createCatalogRouter(): Router {
       res.status(400).json({ error: 'invalid service', fields: fieldErrors(parsed.error) });
       return;
     }
+    if (
+      parsed.data.depositRequired &&
+      !(await businessHasFeature(param(req, 'businessId'), PLAN_FEATURE.DEPOSITS))
+    ) {
+      refuseFeature(res, PLAN_FEATURE.DEPOSITS);
+      return;
+    }
 
     let service;
     try {
@@ -144,6 +163,14 @@ export function createCatalogRouter(): Router {
     const parsed = serviceUpdate.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'invalid service', fields: fieldErrors(parsed.error) });
+      return;
+    }
+    // Turning a deposit OFF is always allowed, so a downgraded owner can tidy up.
+    if (
+      parsed.data.depositRequired === true &&
+      !(await businessHasFeature(param(req, 'businessId'), PLAN_FEATURE.DEPOSITS))
+    ) {
+      refuseFeature(res, PLAN_FEATURE.DEPOSITS);
       return;
     }
 
@@ -278,10 +305,25 @@ export function createCatalogRouter(): Router {
       return;
     }
 
-    const member = await configureBooking(businessId, async (session) => {
-      const [created] = await Staff.create([{ businessId, ...parsed.data }], { session });
-      return created!;
-    });
+    const max = await staffCap(businessId);
+    let member;
+    try {
+      member = await configureBooking(businessId, async (session) => {
+        if (
+          max !== null &&
+          (await Staff.countDocuments({ businessId, active: true }).session(session)) >= max
+        )
+          throw new StaffLimitReached();
+        const [created] = await Staff.create([{ businessId, ...parsed.data }], { session });
+        return created!;
+      });
+    } catch (err) {
+      if (err instanceof StaffLimitReached) {
+        refuseLimit(res, 'staff', staffLimitCopy(max!));
+        return;
+      }
+      throw err;
+    }
     logger.info({ businessId, staffId: String(member._id) }, 'staff created');
     res.status(201).json(member);
   });
@@ -307,15 +349,33 @@ export function createCatalogRouter(): Router {
     }
 
     const id = objectId(req, 'staffId');
-    const member = id
-      ? await configureBooking(businessId, async (session) =>
-          Staff.findOneAndUpdate(
-            { _id: id, businessId },
-            { $set: parsed.data },
-            { new: true, session },
-          ),
-        )
-      : null;
+    // Only reactivation can push the active count up.
+    const max = parsed.data.active === true ? await staffCap(businessId) : null;
+    let member;
+    try {
+      member = id
+        ? await configureBooking(businessId, async (session) => {
+            if (
+              max !== null &&
+              (await Staff.countDocuments({ businessId, active: true, _id: { $ne: id } }).session(
+                session,
+              )) >= max
+            )
+              throw new StaffLimitReached();
+            return Staff.findOneAndUpdate(
+              { _id: id, businessId },
+              { $set: parsed.data },
+              { new: true, session },
+            );
+          })
+        : null;
+    } catch (err) {
+      if (err instanceof StaffLimitReached) {
+        refuseLimit(res, 'staff', staffLimitCopy(max!));
+        return;
+      }
+      throw err;
+    }
     if (!member) {
       res.status(404).json({ error: 'not found' });
       return;

@@ -141,6 +141,9 @@ describe.skipIf(!infraUp)('conversation FSM', () => {
         minNoticeMinutes: 60,
         bookingHorizonDays: 30,
         whatsapp: { sessionId: SESSION_ID },
+        // Reset every test: one test below moves the business to Growth.
+        plan: null,
+        trialEndsAt: null,
       },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
@@ -208,6 +211,36 @@ describe.skipIf(!infraUp)('conversation FSM', () => {
     await say('1'); // first available day
     return say('1'); // first slot
   }
+
+  it('on Growth, answers a multi-treatment request plainly and starts nothing', async () => {
+    await Business.updateOne({ _id: businessId }, { $set: { plan: 'growth', trialEndsAt: null } });
+    vi.spyOn(gemini, 'generate').mockResolvedValue(
+      JSON.stringify({ action: 'booking', service: 'Hydrafacial', staff: null, day: null, window: null, at: null }),
+    );
+    const reply = await say('Book Hydrafacial and Laser');
+    expect(reply).toContain('one treatment per appointment');
+    // The customer is never told about the owner's plan.
+    expect(reply.toLowerCase()).not.toMatch(/plan|upgrade|pro\b|growth/);
+    expect((await conversation())?.additionalServices).toBeUndefined();
+    expect(await Booking.countDocuments({ businessId })).toBe(0);
+
+    // A single treatment still books normally on Growth.
+    const single = await say('hi');
+    expect(single).toContain('Hydrafacial');
+  });
+
+  it('on a Growth trial, multi-treatment visits still work', async () => {
+    await Business.updateOne(
+      { _id: businessId },
+      { $set: { plan: 'growth', trialEndsAt: new Date(Date.now() + 86_400_000) } },
+    );
+    vi.spyOn(gemini, 'generate').mockResolvedValue(
+      JSON.stringify({ action: 'booking', service: 'Hydrafacial', staff: null, day: null, window: null, at: null }),
+    );
+    const opening = await say('Book Hydrafacial and Laser');
+    expect(opening).toContain('first treatment');
+    expect((await conversation())?.additionalServices).toHaveLength(1);
+  });
 
   it('collects professionals for consecutive treatments, previews both times and commits only after consent', async () => {
     vi.spyOn(gemini, 'generate').mockResolvedValue(

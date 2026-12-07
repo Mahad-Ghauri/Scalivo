@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { PLAN_FEATURE, planIncludes, type Plan } from '@scalivo/shared';
 import mongoose from 'mongoose';
 import type { Redis } from 'ioredis';
 import type { Booking as BookingContract } from '@scalivo/shared';
@@ -66,6 +67,15 @@ async function loadSteps(request: SequenceRequest) {
       .maxTimeMS(5000),
   ]);
   if (!business || services.length !== serviceIds.length || staff.length !== staffIds.length)
+    return null;
+  // Backstop for every channel: routes and the WhatsApp flow refuse earlier with
+  // a proper message, but no path may book a visit the plan does not include.
+  if (
+    !planIncludes(
+      { plan: (business.plan ?? null) as Plan | null, trialEndsAt: business.trialEndsAt ?? null },
+      PLAN_FEATURE.SEQUENCES,
+    )
+  )
     return null;
   const serviceMap = new Map(services.map((service) => [String(service._id), service]));
   const staffMap = new Map(staff.map((member) => [String(member._id), member]));

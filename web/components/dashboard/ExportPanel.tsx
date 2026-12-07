@@ -52,7 +52,7 @@ export function ExportPanel({
     setError(null);
     start(async () => {
       const res = await issueFeedAction(businessId);
-      if (!res.ok) return setError('Could not create the link. Try again.');
+      if (!res.ok) return setError(res.error ?? 'Could not create the link. Try again.');
       setUrl(res.url);
       setEnabled(true);
       setCopied(false);

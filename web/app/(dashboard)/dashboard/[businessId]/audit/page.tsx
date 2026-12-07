@@ -1,3 +1,4 @@
+import { PLAN_FEATURE, planIncludes, type PlanSummary } from '@scalivo/shared';
 import { fetchApi } from '@/lib/api-client';
 import { formatPrice } from '@/lib/format';
 import { StatCard } from '@/components/dashboard/StatCard';
@@ -88,6 +89,13 @@ export default async function AuditPage({
     report = null;
   }
 
+  // The PDF is a Pro feature; a Growth owner gets a pointer to their plan instead
+  // of a link that would answer 402. Unknown plan (the call failed): show the link.
+  const plan = await fetchApi<PlanSummary>(`/businesses/${businessId}/plan`, { cache: 'no-store' }).catch(
+    () => null,
+  );
+  const pdfAllowed = !plan || planIncludes({ plan: plan.effectivePlan }, PLAN_FEATURE.AUDIT_REPORT);
+
   const pdfHref =
     `/api/business/${encodeURIComponent(businessId)}/audit-pdf?` +
     new URLSearchParams({ from, to, ...(category ? { category } : {}), ...(search ? { search } : {}) });
@@ -110,12 +118,20 @@ export default async function AuditPage({
             Every booking, message, payment and change in your business, and who did it.
           </p>
         </div>
-        {report && (
+        {report && pdfAllowed && (
           <a
             href={pdfHref}
             className="rounded-full bg-ink px-4 py-2 text-[14px] font-semibold text-white hover:bg-ink/90"
           >
             Download PDF
+          </a>
+        )}
+        {report && !pdfAllowed && (
+          <a
+            href={`/dashboard/${businessId}/settings#plan-heading`}
+            className="rounded-full border border-line px-4 py-2 text-[14px] font-semibold text-ink hover:bg-surface"
+          >
+            PDF export is on Pro
           </a>
         )}
       </div>

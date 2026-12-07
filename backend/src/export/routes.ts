@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { PLAN_FEATURE, planIncludes, type Plan } from '@scalivo/shared';
+import { requireFeature } from '../billing/plan.js';
 import express, { type Router } from 'express';
 import type { Redis } from 'ioredis';
 import mongoose from 'mongoose';
@@ -112,7 +114,7 @@ export function createExportRouter(): Router {
    * so the owner copies the link now; a lost link is replaced, not recovered.
    * Rotating instantly cuts off every calendar subscribed to the old one.
    */
-  router.post('/:businessId/calendar-feed', ...guard, async (req, res) => {
+  router.post('/:businessId/calendar-feed', ...guard, requireFeature(PLAN_FEATURE.CALENDAR_FEED), async (req, res) => {
     const token = randomBytes(24).toString('base64url');
     const now = new Date();
     const updated = await Business.updateOne(
@@ -154,8 +156,17 @@ export function createCalendarFeedRouter(redis: Redis): Router {
 
       const business = await Business.findOne({
         'calendarFeed.tokenHash': hashFeedToken(match[1]!),
-      }).select('name timezone');
+      }).select('name timezone plan trialEndsAt');
       if (!business) return notFound();
+      // A plan that lost the feed stops serving it; the link comes back if the
+      // owner upgrades again. Same 404 as every other failure.
+      if (
+        !planIncludes(
+          { plan: (business.plan ?? null) as Plan | null, trialEndsAt: business.trialEndsAt ?? null },
+          PLAN_FEATURE.CALENDAR_FEED,
+        )
+      )
+        return notFound();
       const businessId = String(business._id);
 
       const staffParam = typeof req.query.staff === 'string' ? req.query.staff : undefined;

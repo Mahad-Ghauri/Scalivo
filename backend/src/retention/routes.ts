@@ -1,4 +1,6 @@
 import express, { type Router } from 'express';
+import { PLANS, effectivePlan } from '@scalivo/shared';
+import { campaignMessagesThisMonth, loadPlanState, refuseLimit } from '../billing/plan.js';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import {
@@ -124,13 +126,41 @@ export function createRetentionRouter(deps: SendDeps): Router {
       return;
     }
 
-    const created = await createCampaign({
-      businessId,
-      timezone: business.timezone,
-      audience: parsed.data.audience,
-      message: parsed.data.message,
-    });
+    // One campaign at a time per business, so two sends cannot both spend the
+    // last of the month's allowance. Short-lived: it only covers counting and
+    // creating, not the sending, which happens afterwards in the background.
+    const lockKey = `campaign:create:${businessId}`;
+    if (!(await deps.redis.set(lockKey, '1', 'EX', 30, 'NX'))) {
+      res.status(409).json({ error: 'Another campaign is being created. Try again in a moment.', reason: 'busy' });
+      return;
+    }
 
+    let created: Awaited<ReturnType<typeof createCampaign>>;
+    try {
+      const timezone = business.timezone ?? 'Asia/Karachi';
+      const cap = PLANS[effectivePlan(await loadPlanState(businessId))].monthlyCampaignMessages;
+      const remaining = Math.max(0, cap - (await campaignMessagesThisMonth(businessId, timezone)));
+      created = await createCampaign({
+        businessId,
+        timezone,
+        audience: parsed.data.audience,
+        message: parsed.data.message,
+        maxRecipients: remaining,
+      });
+    } finally {
+      await deps.redis.del(lockKey);
+    }
+
+    if ('error' in created && created.error === 'over_quota') {
+      refuseLimit(
+        res,
+        'campaignMessages',
+        created.remaining === 0
+          ? 'You have used this month\'s campaign messages. They reset on the 1st, or upgrade to Pro for more.'
+          : `This group has ${created.recipients} people but ${created.remaining} campaign messages are left this month. Pick a smaller group or upgrade to Pro.`,
+      );
+      return;
+    }
     if ('error' in created) {
       res.status(409).json({
         error: 'nobody in that group can be messaged right now',

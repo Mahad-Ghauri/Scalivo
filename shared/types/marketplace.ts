@@ -129,6 +129,8 @@ export interface MarketplaceBusiness extends Omit<Business, 'whatsapp'> {
   services: PublicService[];
   staff: PublicStaff[];
   reviews: PublicReview[];
+  /** Several treatments in one visit (a Pro feature). Absent in older data: treat as true. */
+  multiTreatmentVisits?: boolean;
 }
 
 /** A filter option plus how many published businesses it would match. */

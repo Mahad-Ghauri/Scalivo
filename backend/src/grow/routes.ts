@@ -1,4 +1,6 @@
 import express, { type Router } from 'express';
+import { PLAN_FEATURE } from '@scalivo/shared';
+import { requireFeature } from '../billing/plan.js';
 import { z } from 'zod';
 import { DateTime } from 'luxon';
 import { Business } from '../models/Business.js';
@@ -58,7 +60,7 @@ export function createGrowRouter(): Router {
     res.json(boostState(business));
   });
 
-  router.post('/:businessId/grow/boost', ...guard, async (req, res) => {
+  router.post('/:businessId/grow/boost', ...guard, requireFeature(PLAN_FEATURE.BOOST), async (req, res) => {
     const result = await startBoost(param(req, 'businessId'));
     if (!result.ok) {
       res

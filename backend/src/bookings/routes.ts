@@ -1,4 +1,6 @@
 import { isCalendarDate } from '../lib/time.js';
+import { PLAN_FEATURE } from '@scalivo/shared';
+import { businessHasFeature, refuseFeature } from '../billing/plan.js';
 import { notifyClient } from '../calendar/notify.js';
 import express, { type Router } from 'express';
 import { z } from 'zod';
@@ -402,6 +404,10 @@ export function createBookingRouter(redis: Redis, provider: MessagingProvider): 
         .safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'Choose services, staff and a valid date' });
+        return;
+      }
+      if (!(await businessHasFeature(param(req, 'businessId'), PLAN_FEATURE.SEQUENCES))) {
+        refuseFeature(res, PLAN_FEATURE.SEQUENCES);
         return;
       }
       const slots = await getSequenceAvailability(redis, {

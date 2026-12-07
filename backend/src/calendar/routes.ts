@@ -1,4 +1,6 @@
 import express, { type Router } from 'express';
+import { PLAN_FEATURE } from '@scalivo/shared';
+import { businessHasFeature, refuseFeature } from '../billing/plan.js';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { BOOKING_STATUS, type MessagingProvider, type RescheduleResult } from '@scalivo/shared';
@@ -233,6 +235,13 @@ export function createCalendarRouter(redis: Redis, provider: MessagingProvider):
     }
 
     const { serviceId, staffId, startsAt, name, phone, clientId } = parsed.data;
+    if (
+      parsed.data.additionalServices?.length &&
+      !(await businessHasFeature(param(req, 'businessId'), PLAN_FEATURE.SEQUENCES))
+    ) {
+      refuseFeature(res, PLAN_FEATURE.SEQUENCES);
+      return;
+    }
 
     try {
       const result = await createWalkIn(

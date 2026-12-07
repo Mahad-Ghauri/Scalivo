@@ -1,6 +1,8 @@
 import { fetchApi } from '@/lib/api-client';
 import { SettingsForm, type EditableBusiness } from '@/components/dashboard/SettingsForm';
 import { ExportPanel } from '@/components/dashboard/ExportPanel';
+import { PlanCard } from '@/components/dashboard/PlanCard';
+import type { PlanSummary } from '@scalivo/shared';
 import type { FeedStatus } from '@/lib/actions/calendar-feed';
 
 /**
@@ -19,6 +21,7 @@ export default async function DashboardSettingsPage({
   let business: EditableBusiness | null = null;
   let feed: FeedStatus = { enabled: false, createdAt: null };
   let staff: { id: string; name: string }[] = [];
+  let plan: PlanSummary | null = null;
   try {
     business = await fetchApi<EditableBusiness>(`/businesses/${businessId}`);
   } catch {
@@ -26,6 +29,9 @@ export default async function DashboardSettingsPage({
   }
   // Secondary: settings still render if these fail.
   await Promise.all([
+    fetchApi<PlanSummary>(`/businesses/${businessId}/plan`, { cache: 'no-store' })
+      .then((p) => (plan = p))
+      .catch(() => undefined),
     fetchApi<FeedStatus>(`/businesses/${businessId}/calendar-feed`, { cache: 'no-store' })
       .then((f) => (feed = f))
       .catch(() => undefined),
@@ -45,6 +51,7 @@ export default async function DashboardSettingsPage({
 
       {business ? (
         <>
+          {plan ? <PlanCard businessName={business.name} summary={plan} /> : null}
           <SettingsForm businessId={businessId} business={business} />
           <ExportPanel
             businessId={businessId}

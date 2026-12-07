@@ -15,7 +15,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "set-plan": "tsx --env-file=.env src/scripts/set-plan.ts"
   },
   "dependencies": {
     "@scalivo/shared": "workspace:*",

@@ -1,4 +1,6 @@
 import { isCalendarDate } from '../lib/time.js';
+import { PLAN_FEATURE } from '@scalivo/shared';
+import { businessHasFeature } from '../billing/plan.js';
 import { isUsableName } from '../lib/name.js';
 import express, { type Request, type RequestHandler, type Router } from 'express';
 import { z } from 'zod';
@@ -168,6 +170,13 @@ async function businessFor(req: Request, res: express.Response): Promise<string 
   if (!id) res.status(404).json({ error: 'not found' });
   return id;
 }
+
+/**
+ * A customer is never told about the owner's plan: 409 with plain wording, not
+ * 402. The booking page hides the option when the profile says it is off, so
+ * this only answers a stale page or a hand-made request.
+ */
+const SEQUENCES_OFF = 'This business books one treatment per appointment online. Book each treatment separately.';
 
 export function createPublicRouter(redis: Redis, provider: MessagingProvider): Router {
   const router = express.Router();
@@ -447,6 +456,10 @@ export function createPublicRouter(redis: Redis, provider: MessagingProvider): R
       }
       const businessId = await businessFor(req, res);
       if (!businessId) return;
+      if (!(await businessHasFeature(businessId, PLAN_FEATURE.SEQUENCES))) {
+        res.status(409).json({ error: SEQUENCES_OFF, reason: 'sequences_unavailable' });
+        return;
+      }
       const slots = await getSequenceAvailability(redis, {
         businessId,
         ...parsed.data,
@@ -480,6 +493,10 @@ export function createPublicRouter(redis: Redis, provider: MessagingProvider): R
       }
       const businessId = await businessFor(req, res);
       if (!businessId) return;
+      if (!(await businessHasFeature(businessId, PLAN_FEATURE.SEQUENCES))) {
+        res.status(409).json({ error: SEQUENCES_OFF, reason: 'sequences_unavailable' });
+        return;
+      }
       const verified = await verifiedPhone(redis, businessId, parsed.data.verificationProof);
       if (!verified || verified !== normalisePhone(parsed.data.phone)) {
         res

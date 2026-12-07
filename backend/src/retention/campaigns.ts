@@ -51,11 +51,20 @@ export async function createCampaign(input: {
   audience: CampaignAudience;
   message: string;
   now?: Date;
-}): Promise<{ campaignId: string; recipients: number } | { error: 'empty_audience' }> {
+  /** Recipients the plan still allows this month. Omitted: no cap. */
+  maxRecipients?: number;
+}): Promise<
+  | { campaignId: string; recipients: number }
+  | { error: 'empty_audience' }
+  | { error: 'over_quota'; recipients: number; remaining: number }
+> {
   const now = input.now ?? new Date();
   const { recipients } = await buildAudience(input.businessId, input.timezone, input.audience, now);
 
   if (recipients.length === 0) return { error: 'empty_audience' };
+  // All or nothing: half a campaign would reach an arbitrary half of the group.
+  if (input.maxRecipients !== undefined && recipients.length > input.maxRecipients)
+    return { error: 'over_quota', recipients: recipients.length, remaining: input.maxRecipients };
 
   const campaign = await Campaign.create({
     businessId: input.businessId,

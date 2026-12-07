@@ -228,6 +228,9 @@ describe.skipIf(!infraUp)('agent', () => {
         'agent.briefings': true,
         'agent.hour': 7,
         'agent.whatsappTo': null,
+        // Reset every test: the plan tests below move it to Growth.
+        plan: null,
+        trialEndsAt: null,
       },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
@@ -270,6 +273,51 @@ describe.skipIf(!infraUp)('agent', () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]!.kind).toBe(BRIEFING_KIND.DAILY);
       expect(rows[0]!.dedupeKey).toBe(`daily:${WEDNESDAY.toISODate()}`);
+    });
+
+    /* Plans: the morning briefing is Pro; the Monday summary is on every plan. */
+
+    it('on Growth, skips the morning briefing', async () => {
+      await Business.updateOne({ _id: businessId }, { $set: { plan: 'growth', trialEndsAt: null } });
+      await booking({ startsAt: WEDNESDAY.set({ hour: 11 }).toJSDate() });
+
+      await briefBusiness(deps, await fresh(), at(7));
+
+      expect(await Briefing.countDocuments({ businessId, kind: BRIEFING_KIND.DAILY })).toBe(0);
+    });
+
+    it('on Growth, still sends the Monday summary', async () => {
+      await Business.updateOne({ _id: businessId }, { $set: { plan: 'growth', trialEndsAt: null } });
+
+      await briefBusiness(deps, await fresh(), monday(7));
+
+      expect(await Briefing.countDocuments({ businessId, kind: BRIEFING_KIND.DAILY })).toBe(0);
+      expect(await Briefing.countDocuments({ businessId, kind: BRIEFING_KIND.WEEKLY })).toBe(1);
+    });
+
+    it('on a Growth trial, sends the morning briefing', async () => {
+      await Business.updateOne(
+        { _id: businessId },
+        { $set: { plan: 'growth', trialEndsAt: new Date(at(7).getTime() + DAY_MS) } },
+      );
+      await booking({ startsAt: WEDNESDAY.set({ hour: 11 }).toJSDate() });
+
+      await briefBusiness(deps, await fresh(), at(7));
+
+      expect(await Briefing.countDocuments({ businessId, kind: BRIEFING_KIND.DAILY })).toBe(1);
+    });
+
+    it('judges the trial against the run time, not the wall clock', async () => {
+      // Trial ended the day before the run: Growth at 7am that Wednesday.
+      await Business.updateOne(
+        { _id: businessId },
+        { $set: { plan: 'growth', trialEndsAt: new Date(at(7).getTime() - DAY_MS) } },
+      );
+      await booking({ startsAt: WEDNESDAY.set({ hour: 11 }).toJSDate() });
+
+      await briefBusiness(deps, await fresh(), at(7));
+
+      expect(await Briefing.countDocuments({ businessId, kind: BRIEFING_KIND.DAILY })).toBe(0);
     });
 
     it('stays quiet before the hour', async () => {

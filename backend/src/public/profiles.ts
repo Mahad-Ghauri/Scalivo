@@ -1,5 +1,8 @@
 import {
+  PLAN_FEATURE,
   REVIEW_PUBLISH_MIN_RATING,
+  planIncludes,
+  type Plan,
   type BusinessCard,
   type FacetOption,
   type FeaturedReview,
@@ -28,7 +31,7 @@ import { Staff } from '../models/Staff.js';
 
 /** Only these fields are ever loaded from a Business on this path. */
 const BUSINESS_FIELDS =
-  'slug name category city timezone slotIncrementMinutes minNoticeMinutes bookingHorizonDays published profile boost';
+  'slug name category city timezone slotIncrementMinutes minNoticeMinutes bookingHorizonDays published profile boost plan trialEndsAt';
 
 const PUBLISHED = { published: true } as const;
 
@@ -101,7 +104,7 @@ export function businessHours(staff: readonly Pick<StaffDoc, 'workingHours'>[]):
   return hours;
 }
 
-function toPublicService(service: ServiceDoc): PublicService {
+function toPublicService(service: ServiceDoc, depositsOn: boolean): PublicService {
   return {
     id: String(service._id),
     name: service.name,
@@ -110,8 +113,9 @@ function toPublicService(service: ServiceDoc): PublicService {
     durationMinutes: service.durationMinutes,
     priceMinor: service.priceMinor,
     requiresOwnerApproval: service.requiresOwnerApproval,
-    depositRequired: service.depositRequired,
-    depositAmountMinor: service.depositAmountMinor ?? null,
+    // Mirrors contextFor(): a plan without deposits does not charge them.
+    depositRequired: depositsOn && service.depositRequired,
+    depositAmountMinor: depositsOn ? (service.depositAmountMinor ?? null) : null,
     displayOrder: service.displayOrder,
   };
 }
@@ -140,9 +144,20 @@ function toPublicReview(review: InstanceType<typeof Review>): PublicReview {
 
 /** A boost is live until its expiry — read against the clock, never a stored flag. */
 export const isBoosted = (
-  business: { boost?: { until?: Date | null } | null },
+  business: {
+    boost?: { until?: Date | null } | null;
+    plan?: string | null;
+    trialEndsAt?: Date | null;
+  },
   now = new Date(),
-): boolean => Boolean(business.boost?.until && business.boost.until > now);
+): boolean =>
+  Boolean(business.boost?.until && business.boost.until > now) &&
+  // A boost bought on Pro stops counting if the business moves to a plan without it.
+  planIncludes(
+    { plan: (business.plan ?? null) as Plan | null, trialEndsAt: business.trialEndsAt ?? null },
+    PLAN_FEATURE.BOOST,
+    now,
+  );
 
 function toCard(
   business: BusinessDoc,
@@ -262,6 +277,7 @@ export async function getBusinessBySlug(slug: string): Promise<MarketplaceBusine
 
   const activeServiceIds = new Set(services.map((s) => String(s._id)));
   const rating = ratings.get(businessId);
+  const planState = { plan: (business.plan ?? null) as Plan | null, trialEndsAt: business.trialEndsAt ?? null };
   const profile = business.profile;
 
   return {
@@ -286,7 +302,8 @@ export async function getBusinessBySlug(slug: string): Promise<MarketplaceBusine
     hours: businessHours(staff),
     rating: rating?.rating ?? null,
     reviewCount: rating?.count ?? 0,
-    services: services.map(toPublicService),
+    services: services.map((s) => toPublicService(s, planIncludes(planState, PLAN_FEATURE.DEPOSITS))),
+    multiTreatmentVisits: planIncludes(planState, PLAN_FEATURE.SEQUENCES),
     staff: staff.map((member) => toPublicStaff(member, activeServiceIds)),
     reviews: reviews.map(toPublicReview),
   };

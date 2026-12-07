@@ -1,4 +1,6 @@
 import express, { type Router } from 'express';
+import { PLAN_FEATURE } from '@scalivo/shared';
+import { requireFeature } from '../billing/plan.js';
 import { z } from 'zod';
 import { requireAuth, requireTenant } from '../auth/middleware.js';
 import { fieldErrors, param } from '../http/params.js';
@@ -47,7 +49,7 @@ export function createAuditRouter(): Router {
     if (report) res.json(report);
   });
 
-  router.get('/:businessId/audit/report.pdf', ...guard, async (req, res) => {
+  router.get('/:businessId/audit/report.pdf', ...guard, requireFeature(PLAN_FEATURE.AUDIT_REPORT), async (req, res) => {
     const report = await load(req, res);
     if (!report) return;
     try {

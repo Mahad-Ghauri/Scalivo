@@ -1,5 +1,6 @@
 import { Schema, model } from 'mongoose';
 import {
+  PLAN,
   DEFAULT_BRIEFING_HOUR,
   DEFAULT_BOOKING_HORIZON_DAYS,
   DEFAULT_MIN_NOTICE_MINUTES,
@@ -156,6 +157,17 @@ const businessSchema = new Schema(
 
     /** Hidden from the marketplace until the minimum profile fields are set. */
     published: { type: Boolean, default: false },
+
+    /**
+     * Subscription (shared/constants/plans.ts). `null` means the business predates
+     * plans and is treated as Pro, which is why there is no 'growth' default:
+     * a default would silently downgrade every existing business on read.
+     * Billing is manual for now: an admin or `npm run set-plan` changes it.
+     */
+    plan: { type: String, enum: [...Object.values(PLAN), null], default: null },
+    /** Pro until this instant, whatever `plan` says. */
+    trialEndsAt: { type: Date, default: null },
+    planUpdatedAt: { type: Date, default: null },
 
     /**
      * Grow's listing boost (SPEC §10). An expiry rather than a flag, so a boost

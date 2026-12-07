@@ -358,6 +358,7 @@ export default async function BusinessPage({ params }: { params: Params }) {
                   bookingHorizonDays={business.bookingHorizonDays}
                   services={services}
                   staff={business.staff}
+                  multiTreatmentVisits={business.multiTreatmentVisits ?? true}
                 />
               ) : (
                 <div className="rounded-2xl bg-surface p-6 md:p-8">

@@ -1,6 +1,6 @@
 import type { InferSchemaType } from 'mongoose';
 import type { Redis } from 'ioredis';
-import { ANY_STAFF, type AvailableSlot } from '@scalivo/shared';
+import { ANY_STAFF, PLAN_FEATURE, planIncludes, type AvailableSlot, type Plan } from '@scalivo/shared';
 import { BlockedTime } from '../models/BlockedTime.js';
 import { Business } from '../models/Business.js';
 import { Service } from '../models/Service.js';
@@ -114,7 +114,7 @@ export function contextFor(
     | 'minNoticeMinutes'
     | 'bookingHorizonDays'
     | 'bookingConfigRevision'
-  >,
+  > & { plan?: string | null; trialEndsAt?: Date | null },
   service: Pick<
     InferSchemaType<typeof Service.schema>,
     | 'durationMinutes'
@@ -144,8 +144,18 @@ export function contextFor(
     requiresOwnerApproval: service.requiresOwnerApproval ?? false,
     approvalWindowMinutes: service.approvalWindowMinutes ?? 30,
     priceMinor: service.priceMinor,
+    // A business that drops to a plan without deposits keeps its service settings,
+    // but stops charging them: a customer must never be held to a deposit the
+    // owner's plan no longer collects.
     depositMinor:
-      service.depositRequired && service.depositAmountMinor ? service.depositAmountMinor : null,
+      service.depositRequired &&
+      service.depositAmountMinor &&
+      planIncludes(
+        { plan: (business.plan ?? null) as Plan | null, trialEndsAt: business.trialEndsAt ?? null },
+        PLAN_FEATURE.DEPOSITS,
+      )
+        ? service.depositAmountMinor
+        : null,
   };
 }
 

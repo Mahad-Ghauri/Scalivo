@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon';
+import { PLAN_FEATURE, planIncludes, type Plan } from '@scalivo/shared';
 import type { HydratedDocument, InferSchemaType } from 'mongoose';
 import {
   ALERT_WAKING_HOURS,
@@ -130,7 +131,14 @@ export async function briefBusiness(
   const dailyDue = briefingDueAt(today, hour, timezone);
   const lateBy = now.getTime() - dailyDue.getTime();
 
-  if (lateBy >= 0 && lateBy <= BRIEFING_MAX_LATE_MINUTES * 60_000) {
+  // The morning briefing is a Pro feature; the Monday summary and alerts are not.
+  const dailyIncluded = planIncludes(
+    { plan: (business.plan ?? null) as Plan | null, trialEndsAt: business.trialEndsAt ?? null },
+    PLAN_FEATURE.DAILY_BRIEFING,
+    now,
+  );
+
+  if (dailyIncluded && lateBy >= 0 && lateBy <= BRIEFING_MAX_LATE_MINUTES * 60_000) {
     const facts = await dailyFacts(businessId, timezone, today);
 
     /**

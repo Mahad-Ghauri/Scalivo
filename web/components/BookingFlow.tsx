@@ -39,6 +39,8 @@ interface Props {
   bookingHorizonDays: number;
   services: PublicService[];
   staff: PublicStaff[];
+  /** False when the business's plan does not include multi-treatment visits. */
+  multiTreatmentVisits?: boolean;
 }
 
 type ApiError = { error?: string; reason?: string; fields?: Record<string, string> };
@@ -106,6 +108,7 @@ export function BookingFlow({
   bookingHorizonDays,
   services,
   staff,
+  multiTreatmentVisits = true,
 }: Props) {
   const slotsVersion = useRef(0);
   const holdVersion = useRef(0);
@@ -682,7 +685,7 @@ export function BookingFlow({
                   </button>
                 </fieldset>
               ))}
-              {extra.length < 4 && (
+              {multiTreatmentVisits && extra.length < 4 && (
                 <button
                   type="button"
                   disabled={submitting}

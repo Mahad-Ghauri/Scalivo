@@ -140,11 +140,17 @@ export function StaffModal({ businessId, existingStaff, services, onClose, onSuc
       active,
     };
 
+    let result: Awaited<ReturnType<typeof createStaffAction>>;
     try {
       if (isEditing) {
-        await updateStaffAction(businessId, existingStaff.id, payload);
+        result = await updateStaffAction(businessId, existingStaff.id, payload);
       } else {
-        await createStaffAction(businessId, payload);
+        result = await createStaffAction(businessId, payload);
+      }
+      if (!result.ok) {
+        setError(result.error);
+        setLoading(false);
+        return;
       }
       onSuccess();
     } catch (err) {

@@ -75,8 +75,18 @@ async function post(body: unknown, token: string | null = ownerToken()) {
   });
 }
 
+/** `Model.find(...).select(...).lean()` resolving to `value`. */
+const chain = (value: unknown) => ({ select: () => ({ lean: async () => value }) });
+
+/** The owner's existing businesses, as the branch check reads them. */
+const existingPlans = (...plans: { plan: string | null; trialEndsAt?: Date | null }[]) =>
+  businessMock.find.mockReturnValue(chain(plans));
+
 beforeEach(() => {
   vi.clearAllMocks();
+  userMock.findById.mockReturnValue(chain({ businessIds: [FIRST] }));
+  // Predates plans: treated as Pro, so branches are allowed.
+  existingPlans({ plan: null });
   businessMock.exists.mockResolvedValue(null);
   businessMock.create.mockResolvedValue({ _id: BRANCH });
   businessMock.deleteOne.mockResolvedValue({ deletedCount: 1 });
@@ -165,6 +175,61 @@ describe('adding a branch to an existing owner', () => {
     const res = await post(branch);
     expect(res.status).toBe(401);
     expect(businessMock.deleteOne).toHaveBeenCalledWith({ _id: BRANCH });
+  });
+
+  /* ── Plans: branches are a Pro feature (shared/constants/plans.ts) ── */
+
+  it('refuses a branch when every existing business is on Growth, creating nothing', async () => {
+    existingPlans({ plan: 'growth', trialEndsAt: null });
+    const res = await post(branch);
+    expect(res.status).toBe(402);
+    expect(await res.json()).toMatchObject({
+      reason: 'plan_required',
+      feature: 'multiBranch',
+      requiredPlan: 'pro',
+    });
+    expect(businessMock.create).not.toHaveBeenCalled();
+    expect(userMock.findByIdAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('allows a branch while a Pro trial is running', async () => {
+    existingPlans({ plan: 'growth', trialEndsAt: new Date(Date.now() + 86_400_000) });
+    expect((await post(branch)).status).toBe(201);
+  });
+
+  it('refuses a branch once the trial has ended', async () => {
+    existingPlans({ plan: 'growth', trialEndsAt: new Date(Date.now() - 1000) });
+    expect((await post(branch)).status).toBe(402);
+  });
+
+  it('allows a branch when any one existing business is on Pro', async () => {
+    existingPlans({ plan: 'growth', trialEndsAt: null }, { plan: 'pro', trialEndsAt: null });
+    expect((await post(branch)).status).toBe(201);
+  });
+
+  it('puts the new branch on Growth with no second trial', async () => {
+    existingPlans({ plan: 'pro' });
+    await post(branch);
+    expect(businessMock.create).toHaveBeenCalledWith(
+      expect.objectContaining({ plan: 'growth', trialEndsAt: null }),
+    );
+  });
+
+  it('reads the plan from the database, not the token', async () => {
+    // The token names FIRST only; the database says the owner also has a Pro one.
+    userMock.findById.mockReturnValue(chain({ businessIds: [FIRST, '65a000000000000000000030'] }));
+    existingPlans({ plan: 'growth' }, { plan: 'pro' });
+    expect((await post(branch)).status).toBe(201);
+    expect(businessMock.find).toHaveBeenCalledWith({
+      _id: { $in: [FIRST, '65a000000000000000000030'] },
+    });
+  });
+
+  it('refuses with 401 before creating anything when the owner is already gone', async () => {
+    userMock.findById.mockReturnValue(chain(null));
+    const res = await post(branch);
+    expect(res.status).toBe(401);
+    expect(businessMock.create).not.toHaveBeenCalled();
   });
 
   it('rejects a missing name and says which field', async () => {

@@ -3,7 +3,8 @@ import bcrypt from 'bcryptjs';
 import express, { type Router } from 'express';
 import { z } from 'zod';
 import type { Redis } from 'ioredis';
-import type { UserRole } from '@scalivo/shared';
+import { PLAN, PLAN_FEATURE, TRIAL_DAYS, effectivePlan, planIncludes, type UserRole } from '@scalivo/shared';
+import { refuseFeature } from '../billing/plan.js';
 import { User } from '../models/User.js';
 import { Business } from '../models/Business.js';
 import { signToken } from './jwt.js';
@@ -198,6 +199,10 @@ export function createAuthRouter(redis: Redis): Router {
       name: parsed.data.businessName,
       category: parsed.data.category,
       city: parsed.data.city,
+      // Growth, with the full product to try first (shared/constants/plans.ts).
+      plan: PLAN.GROWTH,
+      trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 86_400_000),
+      planUpdatedAt: new Date(),
     });
 
     let user;
@@ -253,11 +258,32 @@ export function createAuthRouter(redis: Redis): Router {
       return;
     }
 
+    // Branches are a Pro feature. Read from the database, not the token: the
+    // token's businessIds can be up to seven days stale.
+    const owner = await User.findById(auth.userId).select('businessIds').lean();
+    if (!owner) {
+      res.status(401).json({ error: 'invalid token' });
+      return;
+    }
+    if (owner.businessIds.length > 0) {
+      const existing = await Business.find({ _id: { $in: owner.businessIds } })
+        .select('plan trialEndsAt')
+        .lean();
+      if (!existing.some((b) => planIncludes(b, PLAN_FEATURE.MULTI_BRANCH))) {
+        refuseFeature(res, PLAN_FEATURE.MULTI_BRANCH);
+        return;
+      }
+    }
+
     const business = await Business.create({
       slug: await uniqueSlug(parsed.data.businessName),
       name: parsed.data.businessName,
       category: parsed.data.category,
       city: parsed.data.city,
+      // A branch is billed on its own and gets no second trial.
+      plan: PLAN.GROWTH,
+      trialEndsAt: null,
+      planUpdatedAt: new Date(),
     });
 
     const user = await User.findByIdAndUpdate(
@@ -309,6 +335,8 @@ export function createAuthRouter(redis: Redis): Router {
         name: b.name,
         category: b.category,
         timezone: b.timezone,
+        plan: effectivePlan(b),
+        trialEndsAt: b.trialEndsAt ? b.trialEndsAt.toISOString() : null,
         whatsapp: {
           status: b.whatsapp?.status ?? null,
           intent: b.whatsapp?.intent ?? null,

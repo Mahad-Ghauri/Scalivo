@@ -1,4 +1,6 @@
 import { isUsableName } from '../../lib/name.js';
+import { PLAN_FEATURE } from '@scalivo/shared';
+import { businessHasFeature } from '../../billing/plan.js';
 import type { Redis } from 'ioredis';
 import { ANY_STAFF, BOOKING_STATUS, FLOW_OPENER, REVIEW_COMMENT_MIN_LENGTH } from '@scalivo/shared';
 import { Booking } from '../../models/Booking.js';
@@ -840,6 +842,14 @@ async function fromFreeText(redis: Redis, ctx: TurnContext): Promise<TurnResult 
     .sort((a, b) => a.at - b.at);
   const multiple = named.length >= 2 && /\b(?:and|then)\b|\+/.test(text);
   if (multiple && (!raw || ['booking', 'availability'].includes(raw.action ?? ''))) {
+    // The customer is not told about plans, only what this business offers.
+    if (!(await businessHasFeature(ctx.businessId, PLAN_FEATURE.SEQUENCES)))
+      return {
+        replies: [
+          'This business books one treatment per appointment. Book the first treatment now, then send another message to book the next one.',
+        ],
+        conversation: await discardConfirmation(redis, ctx),
+      };
     if (named.length > 5 || named.some((item) => item.service.depositRequired))
       return {
         replies: [
