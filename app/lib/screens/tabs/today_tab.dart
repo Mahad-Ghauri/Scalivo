@@ -10,6 +10,8 @@ import '../../widgets/sc_banner.dart';
 import '../qr_screen.dart';
 import '../services_screen.dart';
 import '../staff_screen.dart';
+import '../../widgets/today_hero.dart';
+import '../booking_sheet.dart';
 import 'calendar_tab.dart';
 
 /// The screen an owner opens the app to see.
@@ -45,6 +47,8 @@ class _TodayTabState extends State<TodayTab> {
     // than showing next Tuesday under a "Today" heading.
     final showingToday = isSameDay(calendar.selectedDay, startOfToday());
 
+    final next = showingToday ? NextUpCard.pick(calendar.entries, DateTime.now()) : null;
+
     final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -76,26 +80,17 @@ class _TodayTabState extends State<TodayTab> {
           ),
           const SizedBox(height: 18),
         ],
-        const Text('Today', style: TextStyle(fontSize: 34,
-          fontWeight: FontWeight.w500, color: Sc.ink, letterSpacing: -1)),
-        Text(dayLabel(DateTime.now()), style: const TextStyle(fontSize: 13, color: Sc.slate)),
-        const SizedBox(height: 5),
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: const BoxDecoration(border: Border(
-            top: BorderSide(color: Sc.divider), bottom: BorderSide(color: Sc.divider))),
-          child: Row(children: [
-            if (showingToday && calendar.entries.isNotEmpty) ...[
-              Text('${calendar.openCount}'.padLeft(2, '0'),
-                style: const TextStyle(fontSize: 32, fontFeatures: [FontFeature.tabularFigures()], fontWeight: FontWeight.w500,
-                  color: Sc.teal900, letterSpacing: -1)),
-              const SizedBox(width: 14),
-            ],
-            Expanded(child: Text(_summary(calendar, showingToday),
-              style: const TextStyle(fontSize: 13, color: Sc.slate))),
-          ]),
-        ),
+        if (next != null)
+          NextUpCard(entry: next, onOpen: () => showBookingSheet(context, controller: calendar, entry: next)),
+        Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          const Text('Today', style: TextStyle(fontSize: 22,
+            fontWeight: FontWeight.w600, color: Sc.ink, letterSpacing: -0.4)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(dayLabel(DateTime.now()), style: const TextStyle(fontSize: 13, color: Sc.slate))),
+          if (showingToday && calendar.entries.isNotEmpty)
+            Text(_summary(calendar, showingToday), style: const TextStyle(fontSize: 12.5, color: Sc.slate)),
+        ]),
+        const SizedBox(height: 4),
         const SizedBox(height: 6),
       ],
     );

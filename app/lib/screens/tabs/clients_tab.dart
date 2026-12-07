@@ -212,7 +212,7 @@ class _ClientsTabState extends State<ClientsTab> {
               child: Text('Search or choose a tag to narrow the results.'))
             : const SizedBox.shrink();
         }, childCount: controller.clients.length + 1)),
-        const SliverToBoxAdapter(child: SizedBox(height: 90)),
+        const SliverToBoxAdapter(child: SizedBox(height: 110)),
       ]),
     );
   }

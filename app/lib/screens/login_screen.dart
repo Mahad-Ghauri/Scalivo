@@ -9,7 +9,6 @@ import '../widgets/sc_banner.dart';
 import '../widgets/sc_button.dart';
 import '../widgets/sc_field.dart';
 import '../widgets/sheet_scaffold.dart';
-import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -79,24 +78,22 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return SheetScaffold(
       animateIn: true,
-      heroHeight: authHeroHeight(context),
+      heroHeight: authHeroHeight(context, preview: true),
       overlap: 0,
       sheetRadius: authSheetRadius,
-      hero: const AuthHero(),
+      hero: AuthHero(preview: true, onBack: Navigator.of(context).canPop() ? () => Navigator.of(context).maybePop() : null),
       sheetPadding: EdgeInsets.fromLTRB(26, 28, 26, 20 + MediaQuery.paddingOf(context).bottom),
       sheet: SingleChildScrollView(
         child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  EntranceItem(index: 0, child: AuthTabs(
-                    selected: AuthTab.signIn,
-                    enabled: !busy,
-                    onSelect: (_) {
-                      context.read<AuthController>().clearError();
-                      Navigator.of(context).push(authTabRoute(const RegisterScreen()));
-                    },
-                  )),
-                  const SizedBox(height: 28),
+                  EntranceItem(index: 0, child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Welcome back', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600,
+                      color: Sc.ink, letterSpacing: -0.6)),
+                    SizedBox(height: 2),
+                    Text('Sign in to run your day.', style: TextStyle(fontSize: 14, color: Sc.slate)),
+                  ])),
+                  const SizedBox(height: 22),
                   if (auth.error != null && auth.error!.fieldErrors.isEmpty) ...[
                     ScBanner(
                       title: auth.error!.message,

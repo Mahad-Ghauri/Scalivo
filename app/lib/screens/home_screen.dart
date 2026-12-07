@@ -1,4 +1,7 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../api/models.dart';
@@ -9,6 +12,7 @@ import '../theme.dart';
 import '../widgets/session_pill.dart';
 import '../widgets/sc_button.dart';
 import '../widgets/sheet_scaffold.dart';
+import '../widgets/today_hero.dart';
 import 'qr_screen.dart';
 import 'tabs/calendar_tab.dart';
 import 'tabs/clients_tab.dart';
@@ -101,9 +105,12 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final largeText = scale > 1.3;
     final bottom = MediaQuery.paddingOf(context).bottom;
-    final navHeight = 76 + bottom;
+    // The glass bar floats 12 above the safe area; the sheet runs underneath
+    // it so the list shows through the blur.
+    final navHeight = 64 + 12 + bottom;
     return SheetScaffold(
-      heroHeight: 164 + MediaQuery.paddingOf(context).top,
+      // Today's header carries the day's takings, so it is taller there.
+      heroHeight: (_tab == 0 ? 286 : 164) + MediaQuery.paddingOf(context).top,
       fitHero: largeText,
       bottomBar: largeText ? _nav() : null,
       overlap: 0,
@@ -121,6 +128,9 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (_tab == 0 && !largeText)
+                          Text(greeting(DateTime.now()),
+                            style: const TextStyle(fontSize: 13, color: Sc.onTealMuted)),
                         Text(
                           business?.name ?? 'Your business',
                           maxLines: 1,
@@ -139,6 +149,10 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
                   _avatar(context, auth),
                 ],
               ),
+              if (_tab == 0 && !largeText) ...[
+                const SizedBox(height: 18),
+                const TodayHeaderStats(),
+              ],
               const SizedBox(height: 10),
               SessionPill(
                 health: auth.health,
@@ -148,7 +162,7 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
           ),
         ),
       ),
-      sheetPadding: EdgeInsets.fromLTRB(24, 26, 24, largeText ? 0 : navHeight),
+      sheetPadding: EdgeInsets.fromLTRB(24, 26, 24, largeText ? 0 : bottom),
       // IndexedStack, not a switch: rebuilding the tab from scratch on every tap
       // would refetch the diary and lose the client search the owner just typed.
       sheet: IndexedStack(
@@ -179,7 +193,7 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
               label: const Text('Walk-in', style: TextStyle(fontWeight: FontWeight.w600)),
             ),
           ),
-        if (!largeText) Positioned(left: 0, right: 0, bottom: 0, child: _nav()),
+        if (!largeText) Positioned(left: 12, right: 12, bottom: 12 + bottom, child: _glassNav()),
       ],
     );
   }
@@ -239,6 +253,78 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
             fontSize: 16,
             fontWeight: FontWeight.w700,
             color: Sc.teal900,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Frosted glass, floating over the content. The active tab's icon fills in
+  /// and lifts a little, with a spring, unless the phone asks for less motion.
+  Widget _glassNav() {
+    const items = [
+      (Icons.today_outlined, Icons.today, 'Today'),
+      (Icons.calendar_month_outlined, Icons.calendar_month, 'Calendar'),
+      (Icons.people_alt_outlined, Icons.people_alt, 'Clients'),
+      (Icons.trending_up_rounded, Icons.trending_up_rounded, 'Grow'),
+      (Icons.storefront_outlined, Icons.storefront, 'Business'),
+    ];
+    final still = MediaQuery.disableAnimationsOf(context);
+    final motion = still ? Duration.zero : const Duration(milliseconds: 350);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: const [BoxShadow(color: Color(0x1F000000), blurRadius: 24, offset: Offset(0, 8))],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            height: 64,
+            decoration: BoxDecoration(
+              color: Sc.paper.withValues(alpha: 0.78),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
+            ),
+            child: Row(children: [
+              for (var i = 0; i < items.length; i++)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: i == _tab,
+                    label: items[i].$3,
+                    excludeSemantics: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () {
+                        if (i != _tab) HapticFeedback.selectionClick();
+                        setState(() => _tab = i);
+                      },
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        AnimatedSlide(
+                          offset: i == _tab ? const Offset(0, -0.08) : Offset.zero,
+                          duration: motion,
+                          curve: Curves.easeOutBack,
+                          child: AnimatedScale(
+                            scale: i == _tab ? 1.12 : 1,
+                            duration: motion,
+                            curve: Curves.easeOutBack,
+                            child: Icon(i == _tab ? items[i].$2 : items[i].$1, size: 23,
+                              color: i == _tab ? Sc.teal : Sc.slate),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(items[i].$3, maxLines: 1, overflow: TextOverflow.fade, softWrap: false,
+                          style: TextStyle(fontSize: 10.5,
+                            fontWeight: i == _tab ? FontWeight.w600 : FontWeight.w400,
+                            color: i == _tab ? Sc.teal : Sc.slate)),
+                      ]),
+                    ),
+                  ),
+                ),
+            ]),
           ),
         ),
       ),

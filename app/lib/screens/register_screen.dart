@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../api/api_client.dart';
 import '../state/auth_controller.dart';
+import '../theme.dart';
 import '../widgets/auth_layout.dart';
 import '../widgets/sc_banner.dart';
 import '../widgets/sc_button.dart';
@@ -122,35 +123,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final banner = auth.error;
     final fieldCount = _errors.values.where((v) => v != null).length;
 
-    // No entrance animation: this screen is reached from the Sign up tab with a
-    // cross-fade, and replaying the sheet sliding up would break the illusion of
-    // one screen switching tabs.
+    // No entrance animation: this screen cross-fades in over sign in, and
+    // replaying the sheet sliding up would make the switch feel heavier.
     return SheetScaffold(
       heroHeight: authHeroHeight(context),
       overlap: 0,
       sheetRadius: authSheetRadius,
-      hero: const AuthHero(),
+      hero: AuthHero(onBack: Navigator.of(context).canPop() ? () => Navigator.of(context).maybePop() : null),
       sheetPadding: EdgeInsets.fromLTRB(26, 28, 26, 24 + MediaQuery.paddingOf(context).bottom),
       sheet: SingleChildScrollView(
         child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  AuthTabs(
-                    selected: AuthTab.signUp,
-                    enabled: !busy,
-                    onSelect: (_) {
-                      context.read<AuthController>().clearError();
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                  const SizedBox(height: 28),
+                  const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Create your account', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600,
+                      color: Sc.ink, letterSpacing: -0.6)),
+                    SizedBox(height: 2),
+                    Text('Set up your business in a minute.', style: TextStyle(fontSize: 14, color: Sc.slate)),
+                  ]),
+                  const SizedBox(height: 22),
                   if (banner != null) ...[
                     ScBanner(
                       title: banner.kind == ApiErrorKind.network
                           ? 'No internet connection'
                           : "Couldn't create your account",
                       message: banner.kind == ApiErrorKind.network
-                          ? 'Reconnect and tap Sign up again.'
+                          ? 'Reconnect and tap Create account again.'
                           : (fieldCount > 0
                               ? 'Fix the $fieldCount highlighted ${fieldCount == 1 ? 'field' : 'fields'} below.'
                               : banner.message),
@@ -231,12 +229,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   )),
                   const SizedBox(height: 26),
                   EntranceItem(index: 6, child: ScButton(
-                    label: 'Sign up',
+                    label: 'Create account',
                     loadingLabel: 'Creating',
                     loading: busy,
                     tone: ScButtonTone.forest,
                     onPressed: _submit,
                   )),
+                  const SizedBox(height: 10),
+                  Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    const Text('Already have an account?', style: TextStyle(fontSize: 13.5, color: Sc.slate)),
+                    TextButton(
+                      onPressed: busy ? null : () {
+                        context.read<AuthController>().clearError();
+                        Navigator.of(context).maybePop();
+                      },
+                      child: const Text('Sign in'),
+                    ),
+                  ]),
         ],
       ),
       ),

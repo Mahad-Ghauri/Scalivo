@@ -115,14 +115,21 @@ class _SheetScaffoldState extends State<SheetScaffold> with SingleTickerProvider
         Expanded(child: paper),
         ?widget.bottomBar,
       ]) else ...[
-        Positioned(top: 0, left: 0, right: 0, height: widget.heroHeight,
-          child: ColoredBox(color: Sc.teal900, child: hero)),
-        Positioned(top: widget.heroHeight - widget.overlap, left: 0, right: 0, bottom: 0, child: paper),
+        // Animated so a taller header on one tab eases in rather than jumping.
+        AnimatedPositioned(top: 0, left: 0, right: 0, height: widget.heroHeight,
+          duration: _resize(context), curve: Curves.easeOutCubic,
+          child: ColoredBox(color: Sc.teal900, child: ClipRect(child: OverflowBox(
+            alignment: Alignment.topCenter, maxHeight: double.infinity, child: hero)))),
+        AnimatedPositioned(top: widget.heroHeight - widget.overlap, left: 0, right: 0, bottom: 0,
+          duration: _resize(context), curve: Curves.easeOutCubic, child: paper),
       ],
       ...widget.floating,
     ])));
   }
 }
+
+Duration _resize(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 320);
 
 class _Entrance extends InheritedWidget {
   const _Entrance({required this.controller, required super.child});

@@ -155,7 +155,7 @@ class AppointmentCard extends StatelessWidget {
             style: const TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
-              letterSpacing: 0.3,
+              letterSpacing: 0,
               color: Sc.slate,
             ),
           ),
@@ -183,7 +183,7 @@ class AppointmentCard extends StatelessWidget {
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
+            letterSpacing: 0,
             color: color,
           ),
         ),
@@ -194,11 +194,11 @@ class AppointmentCard extends StatelessWidget {
   /// Confirmed carries no label — it is the normal case, and labelling every
   /// row means the owner stops reading any of them.
   static _Tone _toneFor(String status) => switch (status) {
-    'pending' => const _Tone(Sc.yellow, 'UNCONFIRMED'),
+    'pending' => const _Tone(Sc.yellow, 'To confirm'),
     'confirmed' => const _Tone(Sc.teal, null),
-    'completed' => const _Tone(Sc.slateLight, 'DONE'),
-    'no_show' => const _Tone(Sc.danger, 'NO-SHOW'),
-    'cancelled' => const _Tone(Sc.slateFaint, 'CANCELLED'),
+    'completed' => const _Tone(Sc.slateLight, 'Done'),
+    'no_show' => const _Tone(Sc.danger, 'No-show'),
+    'cancelled' => const _Tone(Sc.slateFaint, 'Cancelled'),
     _ => const _Tone(Sc.slateLight, null),
   };
 }

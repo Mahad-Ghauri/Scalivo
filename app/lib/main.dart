@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'push/push_service.dart';
 import 'screens/home_screen.dart';
-import 'screens/login_screen.dart';
+import 'screens/welcome_screen.dart';
 import 'screens/qr_screen.dart';
 import 'screens/appointments_screen.dart';
 import 'screens/follow_ups_screen.dart';
@@ -70,6 +70,7 @@ class _RootState extends State<_Root> {
   late final PushService _push;
   String? _pendingRoute;
   String? _lastBusinessId;
+  AuthStatus? _lastStatus;
   @override
   void initState() {
     super.initState();
@@ -82,6 +83,7 @@ class _RootState extends State<_Root> {
     // the alert bought.
     _auth = context.read<AuthController>();
     _lastBusinessId = _auth.business?.id;
+    _lastStatus = _auth.status;
     _auth.addListener(_authChanged);
     _push.onNotificationTap(_onNotificationTap);
   }
@@ -125,10 +127,14 @@ class _RootState extends State<_Root> {
   }
 
   void _authChanged() {
-    if (context.read<AuthController>().status == AuthStatus.signedOut) {
+    final status = context.read<AuthController>().status;
+    // Only a real sign-out clears the stack. A rejected sign-in also reports
+    // signed out, and must leave the sign-in form open with its error.
+    if (status == AuthStatus.signedOut && _lastStatus != AuthStatus.signedOut) {
       _pendingRoute = null;
       navigatorKey.currentState?.popUntil((route) => route.isFirst);
     }
+    _lastStatus = status;
     if (_lastBusinessId != _auth.business?.id) {
       _lastBusinessId = _auth.business?.id;
       navigatorKey.currentState?.popUntil((route) => route.isFirst);
@@ -153,7 +159,7 @@ class _RootState extends State<_Root> {
         onRetry: context.read<AuthController>().restore,
         onSignOut: context.read<AuthController>().logout,
       ),
-      AuthStatus.signedOut => const LoginScreen(),
+      AuthStatus.signedOut => const WelcomeScreen(),
       AuthStatus.signedIn => const HomeScreen(),
     };
   }

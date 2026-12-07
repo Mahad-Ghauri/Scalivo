@@ -11,6 +11,7 @@
     "evaluate:local": "tsx --env-file=.env --env-file=.env.local src/scripts/evaluate.ts",
     "dev:local": "tsx watch --env-file=.env --env-file=.env.local src/index.ts",
     "seed:local": "tsx --env-file=.env --env-file=.env.local src/scripts/seed.ts",
+    "seed:preview": "tsx --env-file=.env src/scripts/seed-preview.ts",
     "start": "node --env-file-if-exists=.env dist/index.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json",

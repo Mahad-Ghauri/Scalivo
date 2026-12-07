@@ -251,7 +251,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(find.text('Sana Malik'), findsOneWidget);
-    expect(find.text('UNCONFIRMED'), findsOneWidget);
+    expect(find.text('To confirm'), findsOneWidget);
     final time = tester.widget<Text>(find.textContaining('11:00').first);
     expect(time.maxLines, isNull);
     expect(time.style!.fontFeatures, isNotEmpty);
@@ -265,7 +265,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text("Customers can't book right now"), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.byWidgetPredicate((w) => w is Text && w.data == 'Today' && w.style?.fontSize == 34),
+      find.byWidgetPredicate((w) => w is Text && w.data == 'Today' && w.style?.fontSize == 22),
       200,
       scrollable: find
           .descendant(
@@ -275,7 +275,7 @@ void main() {
           .first,
     );
     expect(tester.takeException(), isNull);
-    expect(find.byWidgetPredicate((w) => w is Text && w.data == 'Today' && w.style?.fontSize == 34), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is Text && w.data == 'Today' && w.style?.fontSize == 22), findsOneWidget);
   });
 
   testWidgets('home keeps labelled navigation above the bottom inset', (

@@ -337,7 +337,7 @@ class DayAgenda extends StatelessWidget {
               AppointmentCard(entry: entry, onTap: () => showBookingSheet(context, controller: controller, entry: entry)),
             ]);
           }, childCount: entries.length + blocks.length)),
-          const SliverToBoxAdapter(child: SizedBox(height: 90)),
+          const SliverToBoxAdapter(child: SizedBox(height: 160)),
         ],
       ),
     );
