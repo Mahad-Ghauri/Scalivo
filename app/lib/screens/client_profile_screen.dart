@@ -9,6 +9,7 @@ import '../format.dart';
 import '../state/auth_controller.dart';
 import '../theme.dart';
 import '../widgets/client_tag.dart';
+import '../widgets/states.dart';
 
 /// One customer, assembled from their bookings.
 ///
@@ -192,36 +193,14 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
 
   Widget _body(ClientProfileDetail? profile) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: Sc.teal));
+      return const LoadingState();
     }
 
     if (profile == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(30),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.person_off_outlined,
-                size: 32,
-                color: Sc.slateFaint,
-              ),
-              const SizedBox(height: 14),
-              Text(
-                _error?.message ?? 'That profile could not be loaded',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  color: Sc.slate,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextButton(onPressed: _load, child: const Text('TRY AGAIN')),
-            ],
-          ),
-        ),
+      return ErrorState(
+        title: 'Couldn’t load this client',
+        message: _error?.message ?? 'Check your connection and try again.',
+        onRetry: _load,
       );
     }
 

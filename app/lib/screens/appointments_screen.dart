@@ -11,6 +11,7 @@ import '../widgets/owner_report_widgets.dart';
 import '../widgets/sc_button.dart';
 import '../widgets/sc_dropdown.dart';
 import 'booking_sheet.dart';
+import '../widgets/states.dart';
 
 class AppointmentsScreen extends StatefulWidget {
   const AppointmentsScreen({super.key});
@@ -209,9 +210,10 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
       if (_page != null && !_loading) ...[
         Text('${_page!.total} appointments'),
         if (_page!.bookings.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Text('No appointments match these filters.'),
+          const EmptyState(
+            icon: Icons.event_busy_outlined,
+            title: 'No appointments match these filters.',
+            message: 'Try a wider date range or clear a filter.',
           ),
         for (final entry in _page!.bookings)
           ListTile(

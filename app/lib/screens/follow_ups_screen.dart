@@ -9,6 +9,7 @@ import '../format.dart';
 import '../state/auth_controller.dart';
 import '../theme.dart';
 import '../widgets/owner_report_widgets.dart';
+import '../widgets/states.dart';
 
 /// Follow-ups the owner set, and the ones that need a human.
 ///
@@ -115,16 +116,17 @@ class _FollowUpsScreenState extends State<FollowUpsScreen> {
         ),
         const SizedBox(height: 16),
         if (!_loading && _error == null && _items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Text(
-              _filter == 'lapsed'
-                  ? 'Nobody to call.'
-                  : 'No follow-ups yet. Add one from any appointment.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Sc.slate),
-            ),
-          ),
+          _filter == 'lapsed'
+              ? const EmptyState(
+                  icon: Icons.phone_disabled_outlined,
+                  title: 'Nobody to call.',
+                  message: 'Everyone who usually comes back has booked again.',
+                )
+              : const EmptyState(
+                  icon: Icons.event_repeat_rounded,
+                  title: 'No follow-ups yet. Add one from any appointment.',
+                  message: 'A follow-up reminds you when a customer is due back for their next visit.',
+                ),
         for (final item in _items) _row(item),
       ],
     );

@@ -11,6 +11,7 @@ import '../state/auth_controller.dart';
 import '../theme.dart';
 import '../widgets/owner_report_widgets.dart';
 import 'plan_screen.dart';
+import '../widgets/states.dart';
 
 /// The audit log: every booking, message, payment and change, who did it, and
 /// a PDF of the same report to save or send.
@@ -304,7 +305,11 @@ class _AuditScreenState extends State<AuditScreen> {
                 '${report.events.length} entries${report.truncated ? ' (newest 5,000)' : ''}',
             children: [
               if (report.events.isEmpty)
-                const Text('Nothing matches these filters.'),
+                const EmptyState(
+                  icon: Icons.manage_search_rounded,
+                  title: 'Nothing matches these filters.',
+                  message: 'Try a wider date range or clear a filter.',
+                ),
               for (final e in report.events)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),

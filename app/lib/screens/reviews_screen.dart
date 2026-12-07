@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/owner_report_widgets.dart';
 import '../widgets/sc_button.dart';
 import 'client_profile_screen.dart';
+import '../widgets/states.dart';
 
 class ReviewsScreen extends StatefulWidget {
   const ReviewsScreen({super.key});
@@ -116,9 +117,17 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
         const SizedBox(height: 20),
         if (page != null) ...[
           if (page.reviews.isEmpty)
-            Text(
-              _filter == 'flagged' ? 'No reviews need attention.' : 'No reviews here yet. Completed appointments can generate a rating request.',
-            ),
+            _filter == 'flagged'
+                ? const EmptyState(
+                    icon: Icons.verified_outlined,
+                    title: 'No reviews need attention.',
+                    message: 'Low ratings show up here privately so you can follow up before anyone else sees them.',
+                  )
+                : const EmptyState(
+                    icon: Icons.star_outline_rounded,
+                    title: 'No reviews here yet.',
+                    message: 'Completed appointments can generate a rating request.',
+                  ),
           for (final review in page.reviews)
             Padding(
               padding: const EdgeInsets.only(bottom: 24),

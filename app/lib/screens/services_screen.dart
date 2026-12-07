@@ -10,6 +10,7 @@ import '../widgets/image_slot.dart';
 import '../theme.dart';
 import '../widgets/sc_button.dart';
 import '../widgets/sc_field.dart';
+import '../widgets/states.dart';
 
 /// What the business sells.
 ///
@@ -97,7 +98,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
         label: const Text('Add service'),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: Sc.teal))
+          ? const LoadingState()
           : RefreshIndicator(
               color: Sc.teal,
               onRefresh: _load,
@@ -144,28 +145,10 @@ class _ServicesScreenState extends State<ServicesScreen> {
   }
 
   Widget _empty() {
-    return const Padding(
-      padding: EdgeInsets.only(top: 60),
-      child: Column(
-        children: [
-          Icon(Icons.local_offer_outlined, size: 32, color: Sc.slateFaint),
-          SizedBox(height: 14),
-          Text(
-            'No services yet',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: Sc.inkMuted,
-            ),
-          ),
-          SizedBox(height: 7),
-          Text(
-            'Nothing can be booked until the business knows what it sells.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: Sc.slate, height: 1.5),
-          ),
-        ],
-      ),
+    return const EmptyState(
+      icon: Icons.local_offer_outlined,
+      title: 'No services yet',
+      message: 'Nothing can be booked until the business knows what it sells. Add your first service to open bookings.',
     );
   }
 

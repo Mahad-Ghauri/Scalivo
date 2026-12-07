@@ -5,7 +5,7 @@ import '../api/models.dart';
 import '../state/auth_controller.dart';
 import '../state/clients_controller.dart';
 import '../theme.dart';
-import '../widgets/sc_button.dart';
+import '../widgets/states.dart';
 
 class ClientPickerScreen extends StatefulWidget {
   const ClientPickerScreen({super.key});
@@ -53,15 +53,11 @@ class _ClientPickerScreenState extends State<ClientPickerScreen> {
         ),
         if (_clients.error != null)
           Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              children: [
-                Text(_clients.error!.message),
-                ScButton(
-                  label: 'Try again',
-                  onPressed: _clients.loading ? null : () => _clients.load(),
-                ),
-              ],
+            padding: const EdgeInsets.fromLTRB(22, 12, 22, 0),
+            child: ErrorState(
+              centered: false,
+              message: _clients.error!.message,
+              onRetry: _clients.loading ? null : () => _clients.load(),
             ),
           ),
         if (_clients.loading) const LinearProgressIndicator(),

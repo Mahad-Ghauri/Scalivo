@@ -8,6 +8,7 @@ import '../widgets/image_slot.dart';
 import '../theme.dart';
 import '../widgets/sc_button.dart';
 import '../widgets/sc_field.dart';
+import '../widgets/states.dart';
 
 /// Who works, on what, and when.
 ///
@@ -105,7 +106,7 @@ class _StaffScreenState extends State<StaffScreen> {
         label: const Text('Add staff'),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: Sc.teal))
+          ? const LoadingState()
           : RefreshIndicator(
               color: Sc.teal,
               onRefresh: _load,

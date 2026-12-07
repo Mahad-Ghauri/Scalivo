@@ -16,6 +16,7 @@ import '../photos_screen.dart';
 import '../business_profile_screen.dart';
 import '../plan_screen.dart';
 import '../../widgets/nav_row.dart';
+import '../../widgets/states.dart';
 
 /// Settings, and specifically the reminder schedule.
 ///
@@ -77,25 +78,14 @@ class _SettingsTabState extends State<SettingsTab> {
     final settings = _settings;
 
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: Sc.teal));
+      return const LoadingState();
     }
 
     if (settings == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.cloud_off_rounded, size: 32, color: Sc.slateFaint),
-            const SizedBox(height: 14),
-            Text(
-              _error?.message ?? 'Settings could not be loaded',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13.5, color: Sc.slate),
-            ),
-            const SizedBox(height: 14),
-            TextButton(onPressed: _load, child: const Text('TRY AGAIN')),
-          ],
-        ),
+      return ErrorState(
+        title: 'Couldn’t load your business settings',
+        message: _error?.message ?? 'Check your connection and try again.',
+        onRetry: _load,
       );
     }
 

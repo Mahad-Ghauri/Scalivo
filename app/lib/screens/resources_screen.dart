@@ -10,6 +10,7 @@ import '../widgets/sc_field.dart';
 import '../state/calendar_controller.dart';
 import 'block_time_sheet.dart';
 import '../format.dart';
+import '../widgets/states.dart';
 
 class ResourcesScreen extends StatefulWidget {
   const ResourcesScreen({super.key, required this.controller});
@@ -134,7 +135,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       label: const Text('Add resource'),
     ),
     body: _loading
-        ? const Center(child: CircularProgressIndicator(color: Sc.teal))
+        ? const LoadingState()
         : RefreshIndicator(
             onRefresh: _load,
             child: ListView(
@@ -147,12 +148,13 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                 ),
                 const SizedBox(height: 18),
                 if (_error != null) ...[
-                  Text(_error!, style: const TextStyle(color: Sc.dangerText)),
-                  TextButton(onPressed: _load, child: const Text('Try again')),
+                  ErrorState(centered: false, message: _error, onRetry: _load),
                 ],
                 if (_resources.isEmpty && _error == null)
-                  const Text(
-                    'No resources yet. Existing services use staff availability until you add resource requirements.',
+                  const EmptyState(
+                    icon: Icons.meeting_room_outlined,
+                    title: 'No rooms or equipment yet',
+                    message: 'Add a room or machine if only so many bookings can use it at once. Until then, services are limited only by staff availability.',
                   ),
                 for (final asset in _resources)
                   ListTile(

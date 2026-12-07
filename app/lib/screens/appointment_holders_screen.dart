@@ -5,6 +5,7 @@ import '../api/api_client.dart';
 import '../api/models.dart';
 import '../state/auth_controller.dart';
 import '../theme.dart';
+import '../widgets/states.dart';
 
 class AppointmentHoldersScreen extends StatefulWidget {
   const AppointmentHoldersScreen({
@@ -137,7 +138,7 @@ class _AppointmentHoldersScreenState extends State<AppointmentHoldersScreen> {
       label: const Text('Add person'),
     ),
     body: _loading
-        ? const Center(child: CircularProgressIndicator(color: Sc.teal))
+        ? const LoadingState()
         : RefreshIndicator(
             onRefresh: _load,
             child: ListView(
@@ -149,8 +150,7 @@ class _AppointmentHoldersScreenState extends State<AppointmentHoldersScreen> {
                   style: TextStyle(color: Sc.slate, height: 1.5),
                 ),
                 if (_error != null) ...[
-                  Text(_error!, style: const TextStyle(color: Sc.dangerText)),
-                  TextButton(onPressed: _load, child: const Text('Try again')),
+                  ErrorState(centered: false, message: _error, onRetry: _load),
                 ],
                 if (widget.select)
                   ListTile(
@@ -166,9 +166,10 @@ class _AppointmentHoldersScreenState extends State<AppointmentHoldersScreen> {
                           ),
                   ),
                 if (_holders.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 22),
-                    child: Text('No family members added yet.'),
+                  const EmptyState(
+                    icon: Icons.family_restroom_rounded,
+                    title: 'No family members added yet.',
+                    message: 'Add the people this contact books for, like a child or parent, so each appointment shows who it is really for.',
                   ),
                 for (final holder in _holders)
                   ListTile(

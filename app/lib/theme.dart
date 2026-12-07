@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 /// Shared Scalivo design tokens. Action and text colours meet normal-text contrast.
@@ -87,5 +88,96 @@ ThemeData buildScalivoTheme() {
     ),
     visualDensity: VisualDensity.standard,
     splashFactory: InkRipple.splashFactory,
+    // Every pushed screen gets the same quiet paper header.
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Sc.paper,
+      surfaceTintColor: Sc.paper,
+      foregroundColor: Sc.ink,
+      elevation: 0,
+      scrolledUnderElevation: 0.5,
+      centerTitle: false,
+      titleTextStyle: TextStyle(fontFamily: 'Poppins', fontSize: 19, fontWeight: FontWeight.w600, color: Sc.ink, letterSpacing: -0.1),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: Sc.teal,
+      foregroundColor: Colors.white,
+      elevation: 0,
+      highlightElevation: 0,
+      extendedTextStyle: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 14.5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Sc.buttonRadius)),
+    ),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(
+      foregroundColor: Sc.teal,
+      minimumSize: const Size(48, 48),
+      textStyle: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 14),
+    )),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
+      foregroundColor: Sc.teal,
+      minimumSize: const Size(48, 48),
+      side: const BorderSide(color: Sc.fieldBorder),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Sc.buttonRadius)),
+      textStyle: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 14),
+    )),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
+      backgroundColor: Sc.teal,
+      foregroundColor: Colors.white,
+      minimumSize: const Size(48, 48),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Sc.buttonRadius)),
+      textStyle: const TextStyle(fontFamily: 'Poppins', fontWeight: FontWeight.w600, fontSize: 14),
+    )),
+    dialogTheme: DialogThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      titleTextStyle: const TextStyle(fontFamily: 'Poppins', fontSize: 18, fontWeight: FontWeight.w600, color: Sc.ink),
+      contentTextStyle: const TextStyle(fontFamily: 'Poppins', fontSize: 14, color: Sc.inkMuted, height: 1.4),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Sc.paper,
+      surfaceTintColor: Sc.paper,
+      showDragHandle: true,
+      dragHandleColor: Sc.hairline,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Sc.sheetRadius)),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: Sc.teal900,
+      contentTextStyle: const TextStyle(fontFamily: 'Poppins', color: Colors.white, fontSize: 14),
+      actionTextColor: Sc.yellow,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Sc.buttonRadius)),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: Sc.teal, linearTrackColor: Sc.tealSoft),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : null),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Sc.teal : null),
+    ),
+    listTileTheme: const ListTileThemeData(
+      iconColor: Sc.slate,
+      minVerticalPadding: 10,
+      titleTextStyle: TextStyle(fontFamily: 'Poppins', fontSize: 15, fontWeight: FontWeight.w500, color: Sc.ink),
+      subtitleTextStyle: TextStyle(fontFamily: 'Poppins', fontSize: 13, color: Sc.slate),
+    ),
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: _CalmTransitions(FadeForwardsPageTransitionsBuilder()),
+      TargetPlatform.iOS: _CalmTransitions(CupertinoPageTransitionsBuilder()),
+      TargetPlatform.macOS: _CalmTransitions(CupertinoPageTransitionsBuilder()),
+      TargetPlatform.windows: _CalmTransitions(FadeForwardsPageTransitionsBuilder()),
+      TargetPlatform.linux: _CalmTransitions(FadeForwardsPageTransitionsBuilder()),
+      TargetPlatform.fuchsia: _CalmTransitions(FadeForwardsPageTransitionsBuilder()),
+    }),
   );
+}
+
+/// The platform's own page transition, or none at all when the owner has
+/// asked their phone to reduce motion.
+class _CalmTransitions extends PageTransitionsBuilder {
+  const _CalmTransitions(this.inner);
+  final PageTransitionsBuilder inner;
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
+      Animation<double> secondaryAnimation, Widget child) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
+    return inner.buildTransitions(route, context, animation, secondaryAnimation, child);
+  }
 }
