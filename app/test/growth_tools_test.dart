@@ -443,7 +443,7 @@ void main() {
     tester,
   ) async {
     await mount(tester, const ReviewsScreen());
-    expect(find.text('Private · follow up with this customer'), findsWidgets);
+    expect(find.text('Only you can see this. Follow up with this customer'), findsWidgets);
     final next = find.widgetWithText(ScButton, 'Next reviews');
     await reveal(tester, next);
     await tester.tap(next);

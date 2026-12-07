@@ -138,7 +138,7 @@ class _SettingsTabState extends State<SettingsTab> {
               icon: Icons.workspace_premium_outlined,
               label: 'Plan',
               detail: auth.business?.plan == 'growth'
-                  ? 'Growth · see usage and upgrade'
+                  ? 'Growth plan. See usage or upgrade'
                   : 'Usage, limits and what is included',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const PlanScreen()),
@@ -314,11 +314,11 @@ class _SettingsTabState extends State<SettingsTab> {
             const SizedBox(height: 6),
             const Divider(height: 22, color: Sc.divider),
             const Text(
-              'WHEN',
+              'Send reminders',
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
+                letterSpacing: 0,
                 color: Sc.slateLight,
               ),
             ),

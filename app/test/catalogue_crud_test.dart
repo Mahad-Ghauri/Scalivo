@@ -155,11 +155,11 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Delete service'));
     await tester.pumpAndSettle();
     expect(writes.single.method, 'DELETE');
-    expect(find.text('RETIRED'), findsOneWidget);
+    expect(find.text('Retired'), findsOneWidget);
     await menu(tester, 'Service actions', 'Restore service');
     expect(writes.last.method, 'PATCH');
     expect(jsonDecode(writes.last.body), {'active': true});
-    expect(find.text('RETIRED'), findsNothing);
+    expect(find.text('Retired'), findsNothing);
   });
 
   testWidgets('failed deletion leaves the record available and allows retry', (
@@ -171,7 +171,7 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Delete service'));
     await tester.pumpAndSettle();
     expect(service['active'], true);
-    expect(find.text('RETIRED'), findsNothing);
+    expect(find.text('Retired'), findsNothing);
     failDelete = false;
     await menu(tester, 'Service actions', 'Delete service');
     await tester.tap(find.widgetWithText(TextButton, 'Delete service'));

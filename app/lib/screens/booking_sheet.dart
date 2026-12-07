@@ -131,7 +131,7 @@ class _BookingSheetState extends State<_BookingSheet> {
                   onTap: () => _confirmThen(
                     title: 'Accept this appointment?',
                     message: 'The customer will receive a confirmation.',
-                    confirmLabel: 'ACCEPT',
+                    confirmLabel: 'Accept',
                     action: () => widget.controller.approve(entry),
                   ),
                 ),
@@ -149,7 +149,7 @@ class _BookingSheetState extends State<_BookingSheet> {
                             ? () => _confirmThen(
                                 title: 'Mark this visit complete?',
                                 message: 'This updates the customer’s visit history. Corrections require an audit reason.',
-                                confirmLabel: 'MARK COMPLETE',
+                                confirmLabel: 'Mark complete',
                                 action: _completeThenAskFollowUp,
                               )
                             : null,
@@ -170,7 +170,7 @@ class _BookingSheetState extends State<_BookingSheet> {
                                 message:
                                     'The time stays booked — it was spent waiting. '
                                     "This counts against the customer's profile.",
-                                confirmLabel: 'MARK NO-SHOW',
+                                confirmLabel: 'Mark no-show',
                                 action: () => widget.controller.noShow(entry),
                               )
                             : null,
@@ -219,7 +219,7 @@ class _BookingSheetState extends State<_BookingSheet> {
                         message:
                             'The slot is freed for someone else. '
                             'We will try to notify the customer. This cannot be undone.',
-                        confirmLabel: 'CANCEL BOOKING',
+                        confirmLabel: 'Cancel booking',
                         danger: true,
                         action: () => widget.controller.cancel(entry),
                       ),
@@ -255,7 +255,7 @@ class _BookingSheetState extends State<_BookingSheet> {
     if (entry.followUp?.active ?? false) return null;
     final choice = await _followUpDialog(
       title: 'Does this customer need to come back?',
-      cancelLabel: 'NO FOLLOW-UP',
+      cancelLabel: 'No follow-up',
     );
     if (choice == null || !mounted) return null;
     final saved = await widget.controller.setFollowUp(
@@ -275,7 +275,7 @@ class _BookingSheetState extends State<_BookingSheet> {
 
   Future<({int days, String? note})?> _followUpDialog({
     required String title,
-    String cancelLabel = 'CANCEL',
+    String cancelLabel = 'Cancel',
   }) {
     final existing = entry.followUp?.active ?? false ? entry.followUp : null;
     final days = TextEditingController(
@@ -322,7 +322,7 @@ class _BookingSheetState extends State<_BookingSheet> {
                 }
                 Navigator.pop(dialog, (days: n, note: FollowUpFields.cleanNote(note.text)));
               },
-              child: const Text('SAVE FOLLOW-UP'),
+              child: const Text('Save follow-up'),
             ),
           ],
         ),
@@ -653,7 +653,7 @@ class _BookingSheetState extends State<_BookingSheet> {
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text(
-              'KEEP IT',
+              'Keep it',
               style: TextStyle(color: Sc.slate, fontSize: 12.5),
             ),
           ),

@@ -112,11 +112,11 @@ class _ServicesScreenState extends State<ServicesScreen> {
                   if (retired.isNotEmpty) ...[
                     const SizedBox(height: 26),
                     const Text(
-                      'RETIRED',
+                      'Retired',
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
-                        letterSpacing: 0.8,
+                        letterSpacing: 0,
                         color: Sc.slateLight,
                       ),
                     ),
@@ -553,7 +553,7 @@ class _ServiceSheetState extends State<_ServiceSheet> {
               else ...[
                 if (_resources!.where((resource) => resource.active).isEmpty)
                   const Text(
-                    'Add physical resources in Settings → Rooms & equipment first.',
+                    'Add physical resources in the Business tab, under Rooms & equipment first.',
                   ),
                 for (var index = 0; index < _requirements.length; index++)
                   _requirement(index),

@@ -135,11 +135,11 @@ class _StaffScreenState extends State<StaffScreen> {
                   if (gone.isNotEmpty) ...[
                     const SizedBox(height: 26),
                     const Text(
-                      'NO LONGER WORKING HERE',
+                      'No longer working here',
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
-                        letterSpacing: 0.8,
+                        letterSpacing: 0,
                         color: Sc.slateLight,
                       ),
                     ),
@@ -310,7 +310,7 @@ class _StaffScreenState extends State<StaffScreen> {
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: const Text(
-                'KEEP',
+                'Keep',
                 style: TextStyle(color: Sc.slate, fontSize: 12.5),
               ),
             ),
@@ -540,11 +540,11 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
             TextButton(
               onPressed: _busy ? null : _copyMondayToAll,
               child: const Text(
-                'COPY THE FIRST OPEN DAY TO ALL OPEN DAYS',
+                'Copy the first open day to all open days',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  letterSpacing: 0.6,
+                  letterSpacing: 0,
                   color: Sc.teal,
                 ),
               ),

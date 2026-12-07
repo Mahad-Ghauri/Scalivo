@@ -248,7 +248,7 @@ class _GrowScreenState extends State<GrowScreen> {
           ),
         if (funnel != null)
           ReportSection(
-            title: 'Discovery · last 30 days',
+            title: 'Discovery in the last 30 days',
             children: [
               ReportMetric(
                 label: 'Profile views',
@@ -298,7 +298,7 @@ class _GrowScreenState extends State<GrowScreen> {
                       ),
               ),
               const Text(
-                'Measured outcomes · last 30 days',
+                'Results in the last 30 days',
                 style: TextStyle(color: Sc.slate),
               ),
               ..._outcome(nudges.outcome),

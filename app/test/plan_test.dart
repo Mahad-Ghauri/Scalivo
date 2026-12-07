@@ -283,7 +283,7 @@ void main() {
     testWidgets('the Pro badge opens the plan screen', (tester) async {
       signIn(apiReturning(200, summary()), plan: 'growth');
       await mount(tester, const Scaffold(body: Center(child: ProBadge())));
-      await tester.tap(find.text('PRO'));
+      await tester.tap(find.text('Pro'));
       await tester.pump();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
       await tester.pumpAndSettle();

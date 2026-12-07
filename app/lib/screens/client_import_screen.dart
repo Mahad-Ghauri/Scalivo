@@ -238,7 +238,7 @@ class _ClientImportScreenState extends State<ClientImportScreen> {
         if (table != null) ...[
           const SizedBox(height: 24),
           ReportSection(
-            title: '${table.length - 1} rows · match the columns',
+            title: '${table.length - 1} rows. Match the columns',
             children: [
               for (final field in clientImportFields)
                 Padding(
@@ -299,7 +299,7 @@ class _ClientImportScreenState extends State<ClientImportScreen> {
           const SizedBox(height: 24),
           ReportSection(
             title: result.dryRun
-                ? 'Preview · no changes made'
+                ? 'Preview only. Nothing has changed yet'
                 : 'Import complete',
             children: [
               for (final item in [

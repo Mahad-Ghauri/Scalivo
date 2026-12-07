@@ -265,7 +265,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text("Customers can't book right now"), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('THE DAY’S DIARY'),
+      find.byWidgetPredicate((w) => w is Text && w.data == 'Today' && w.style?.fontSize == 34),
       200,
       scrollable: find
           .descendant(
@@ -275,7 +275,7 @@ void main() {
           .first,
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('THE DAY’S DIARY'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is Text && w.data == 'Today' && w.style?.fontSize == 34), findsOneWidget);
   });
 
   testWidgets('home keeps labelled navigation above the bottom inset', (
@@ -330,11 +330,11 @@ void main() {
     final walkIn = tester.getRect(find.text('Walk-in'));
     final diary = find.byType(CustomScrollView).first;
     expect(tester.getRect(diary).bottom, lessThanOrEqualTo(walkIn.top));
-    await tester.scrollUntilVisible(find.text('RECONNECT'), 100,
+    await tester.scrollUntilVisible(find.text('Reconnect'), 100,
       scrollable: find.descendant(of: diary, matching: find.byType(Scrollable)).first);
     await tester.pumpAndSettle();
-    expect(find.text('RECONNECT').hitTestable(), findsOneWidget);
-    expect(tester.getRect(find.text('RECONNECT')).bottom, lessThan(walkIn.top));
+    expect(find.text('Reconnect').hitTestable(), findsOneWidget);
+    expect(tester.getRect(find.text('Reconnect')).bottom, lessThan(walkIn.top));
     await tester.tap(find.text('Calendar').last);
     await tester.pumpAndSettle();
     final dateHeading = find.text(dayLabelLong(startOfToday()));

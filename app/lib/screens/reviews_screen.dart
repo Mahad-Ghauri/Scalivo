@@ -149,7 +149,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
                     ),
                   Text(
                     review.flagged
-                        ? 'Private · follow up with this customer'
+                        ? 'Only you can see this. Follow up with this customer'
                         : review.published
                         ? 'Published on your profile'
                         : 'Private rating',

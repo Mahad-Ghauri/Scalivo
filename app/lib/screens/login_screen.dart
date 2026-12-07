@@ -161,7 +161,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     loadingLabel: 'Signing in',
                     loading: busy,
                     tone: ScButtonTone.forest,
-                    arrow: true,
                     onPressed: _submit,
                   )),
         ],

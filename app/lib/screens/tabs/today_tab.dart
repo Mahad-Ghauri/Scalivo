@@ -53,7 +53,7 @@ class _TodayTabState extends State<TodayTab> {
             title: "Customers can't book right now",
             message: 'Your WhatsApp is unlinked. Reconnect it to start taking '
                 'bookings again.',
-            action: _bannerAction('RECONNECT', Sc.danger),
+            action: _bannerAction('Reconnect', Sc.danger),
           ),
           const SizedBox(height: 18),
         ],
@@ -62,7 +62,7 @@ class _TodayTabState extends State<TodayTab> {
             title: 'Connect your WhatsApp',
             message: 'Link a number and customers can start booking by message.',
             tone: ScBannerTone.warning,
-            action: _bannerAction('CONNECT', Sc.teal),
+            action: _bannerAction('Connect', Sc.teal),
           ),
           const SizedBox(height: 18),
         ],
@@ -76,9 +76,6 @@ class _TodayTabState extends State<TodayTab> {
           ),
           const SizedBox(height: 18),
         ],
-        const Text('THE DAY’S DIARY', style: TextStyle(fontSize: 10,
-          fontWeight: FontWeight.w600, color: Sc.slate, letterSpacing: 1.3)),
-        const SizedBox(height: 8),
         const Text('Today', style: TextStyle(fontSize: 34,
           fontWeight: FontWeight.w500, color: Sc.ink, letterSpacing: -1)),
         Text(dayLabel(DateTime.now()), style: const TextStyle(fontSize: 13, color: Sc.slate)),
@@ -132,11 +129,11 @@ class _TodayTabState extends State<TodayTab> {
           TextButton(
             onPressed: () => calendar.goTo(startOfToday()),
             child: const Text(
-              'BACK TO TODAY',
+              'Back to today',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
+                letterSpacing: 0,
                 color: Sc.teal,
               ),
             ),

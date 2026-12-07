@@ -200,8 +200,8 @@ class ProBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
         ),
         child: const Text(
-          'PRO',
-          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Sc.warnTitle, letterSpacing: 0.6),
+          'Pro',
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Sc.warnTitle),
         ),
       ),
     ),

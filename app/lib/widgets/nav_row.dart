@@ -74,14 +74,9 @@ class NavRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Row(
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(color: Sc.tealSoft, borderRadius: BorderRadius.circular(9)),
-                  alignment: Alignment.center,
-                  child: Icon(icon, size: 19, color: Sc.teal),
-                ),
-                const SizedBox(width: 14),
+                // A plain glyph, not a tinted tile: the label carries the row.
+                Icon(icon, size: 22, color: Sc.teal),
+                const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

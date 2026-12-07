@@ -121,11 +121,6 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (!largeText) ...[
-                          const Text('SCALIVO / YOUR WORKING DAY',
-                            style: TextStyle(fontSize: 10, letterSpacing: 1.0, color: Sc.onTealMuted)),
-                          const SizedBox(height: 3),
-                        ],
                         Text(
                           business?.name ?? 'Your business',
                           maxLines: 1,
@@ -348,11 +343,11 @@ class _NoBusiness extends StatelessWidget {
               TextButton(
                 onPressed: () => context.read<AuthController>().logout(),
                 child: const Text(
-                  'SIGN OUT',
+                  'Sign out',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    letterSpacing: 0.8,
+                    letterSpacing: 0,
                     color: Sc.onTealBright,
                   ),
                 ),

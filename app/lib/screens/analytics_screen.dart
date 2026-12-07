@@ -183,7 +183,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             ],
           ),
           ReportSection(
-            title: 'Top clients · lifetime',
+            title: 'Top clients of all time',
             children: [
               if (report.topClients.isEmpty)
                 const Text('No client spending yet.'),

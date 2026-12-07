@@ -114,11 +114,11 @@ class _DateStrip extends StatelessWidget {
                   minimumSize: const Size(48, 48),
                 ),
                 child: const Text(
-                  'TODAY',
+                  'Today',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    letterSpacing: 0.7,
+                    letterSpacing: 0,
                     color: Sc.teal,
                   ),
                 ),
@@ -371,12 +371,12 @@ Future<void> _removeBlock(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('KEEP BLOCKED', style: TextStyle(color: Sc.slate, fontSize: 12.5)),
+          child: const Text('Keep blocked', style: TextStyle(color: Sc.slate, fontSize: 12.5)),
         ),
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
           child: const Text(
-            'UNBLOCK',
+            'Unblock',
             style: TextStyle(color: Sc.teal, fontSize: 12.5, fontWeight: FontWeight.w600),
           ),
         ),
@@ -443,11 +443,11 @@ class _Failed extends StatelessWidget {
           TextButton(
             onPressed: onRetry,
             child: const Text(
-              'TRY AGAIN',
+              'Try again',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
+                letterSpacing: 0,
                 color: Sc.teal,
               ),
             ),

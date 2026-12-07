@@ -382,11 +382,11 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
                   minimumSize: const Size(48, 48),
                 ),
                 child: Text(
-                  _savingNotes ? 'SAVING' : 'SAVE',
+                  _savingNotes ? 'Saving' : 'Save',
                   style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    letterSpacing: 0.7,
+                    letterSpacing: 0,
                     color: Sc.teal,
                   ),
                 ),

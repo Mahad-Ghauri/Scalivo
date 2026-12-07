@@ -109,8 +109,8 @@ class _PosterScreenState extends State<PosterScreen> {
       child: Column(
         children: [
           const Text(
-            'BOOK YOUR NEXT VISIT',
-            style: TextStyle(color: Sc.slate, letterSpacing: 1),
+            'Book your next visit',
+            style: TextStyle(color: Sc.slate, fontSize: 15, fontWeight: FontWeight.w500),
           ),
           const SizedBox(height: 12),
           Text(

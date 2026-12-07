@@ -235,7 +235,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     loadingLabel: 'Creating',
                     loading: busy,
                     tone: ScButtonTone.forest,
-                    arrow: true,
                     onPressed: _submit,
                   )),
         ],
