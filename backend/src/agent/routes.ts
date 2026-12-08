@@ -2,7 +2,11 @@ import express, { type Router } from 'express';
 import mongoose, { type HydratedDocument, type InferSchemaType } from 'mongoose';
 import { z } from 'zod';
 import {
+  BRIEFING_DETAIL,
+  BRIEFING_ENGAGEMENT,
+  BRIEFING_FREQUENCY,
   BRIEFING_HOUR_RANGE,
+  BRIEFING_READ_VIA,
   DEFAULT_BRIEFING_HOUR,
   type AgentSettings,
   type Briefing as BriefingDto,
@@ -16,6 +20,7 @@ import { fieldErrors, param } from '../http/params.js';
 import { normalisePhone } from '../lib/phone.js';
 import { env } from '../config/env.js';
 import { briefBusiness } from './job.js';
+import { learningFor, setPreferences } from './learning.js';
 import type { SendDeps } from '../notifications/send.js';
 
 /**
@@ -53,6 +58,18 @@ const settingsBody = z.object({
    * WhatsApp message to leave the business's number.
    */
   whatsappTo: z.string().trim().min(1).max(32).nullable().optional(),
+  /** The Learning Layer's two settings (agent/learning.ts). 'auto' lets it decide. */
+  frequency: z.enum(Object.values(BRIEFING_FREQUENCY) as [string, ...string[]]).optional(),
+  detail: z.enum(Object.values(BRIEFING_DETAIL) as [string, ...string[]]).optional(),
+});
+
+/** Where it was opened from. Optional so older app builds keep working: they read as 'list'. */
+const readBody = z.object({
+  via: z.enum(Object.values(BRIEFING_READ_VIA) as [string, ...string[]]).default('list'),
+});
+
+const engagementBody = z.object({
+  event: z.enum(Object.values(BRIEFING_ENGAGEMENT) as [string, ...string[]]),
 });
 
 export function createAgentRouter(deps: SendDeps): Router {
@@ -81,7 +98,7 @@ export function createAgentRouter(deps: SendDeps): Router {
     ]);
 
     res.json({
-      settings: settingsOf(business),
+      settings: await settingsOf(businessId, business),
       briefings: rows.map(toDto),
       unread,
     } satisfies BriefingFeed);
@@ -90,14 +107,19 @@ export function createAgentRouter(deps: SendDeps): Router {
   /**
    * Mark one as read.
    *
-   * The Learning Layer's (3.4) only input, which is why it is a real endpoint now
+   * The Learning Layer's (3.4) main input (agent/learning.ts), and a real endpoint
    * and not a later addition: engagement is a fact about a moment, and a
    * subsystem that starts recording it next term has no history to learn from.
    */
-  router.post('/:businessId/agent/briefings/:briefingId/read', ...guard, async (req, res) => {
+  router.post('/:businessId/agent/briefings/:briefingId/read', ...guard, json, async (req, res) => {
     const briefingId = param(req, 'briefingId');
     if (!mongoose.isValidObjectId(briefingId)) {
       res.status(404).json({ error: 'not found' });
+      return;
+    }
+    const parsed = readBody.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'invalid request', fields: fieldErrors(parsed.error) });
       return;
     }
 
@@ -105,7 +127,9 @@ export function createAgentRouter(deps: SendDeps): Router {
       // businessId in the filter, not just the id: without it an owner of one
       // business could mark another's briefing read by guessing an id.
       { _id: briefingId, businessId: param(req, 'businessId'), readAt: null },
-      { $set: { readAt: new Date() } },
+      // First open wins, including where it came from: a second device opening
+      // the same notification later does not rewrite how it was first read.
+      { $set: { readAt: new Date(), readVia: parsed.data.via } },
       { new: true },
     );
 
@@ -124,6 +148,63 @@ export function createAgentRouter(deps: SendDeps): Router {
     res.json({ readAt: record.readAt?.toISOString() ?? null });
   });
 
+  /**
+   * Something the owner did with a briefing beyond opening it — "Show more", or
+   * one of its links. The Learning Layer's detail signal (agent/learning.ts).
+   * Either implies it was read, so an unread one is marked read as well.
+   */
+  router.post(
+    '/:businessId/agent/briefings/:briefingId/engagement',
+    ...guard,
+    json,
+    async (req, res) => {
+      const briefingId = param(req, 'briefingId');
+      if (!mongoose.isValidObjectId(briefingId)) {
+        res.status(404).json({ error: 'not found' });
+        return;
+      }
+      const parsed = engagementBody.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: 'invalid request', fields: fieldErrors(parsed.error) });
+        return;
+      }
+
+      const filter = { _id: briefingId, businessId: param(req, 'businessId') };
+      const field = parsed.data.event === BRIEFING_ENGAGEMENT.EXPANDED ? 'expandedAt' : 'actedAt';
+      const now = new Date();
+
+      // Two conditional writes rather than one, so each records its first moment
+      // only: a repeat tap is a no-op, not a later timestamp.
+      await Briefing.updateOne({ ...filter, [field]: null }, { $set: { [field]: now } });
+      await Briefing.updateOne(
+        { ...filter, readAt: null },
+        { $set: { readAt: now, readVia: BRIEFING_READ_VIA.LIST } },
+      );
+
+      const record = await Briefing.findOne(filter).select('readAt expandedAt actedAt');
+      if (!record) {
+        res.status(404).json({ error: 'not found' });
+        return;
+      }
+      res.json({
+        readAt: record.readAt?.toISOString() ?? null,
+        expandedAt: record.expandedAt?.toISOString() ?? null,
+        actedAt: record.actedAt?.toISOString() ?? null,
+      });
+    },
+  );
+
+  /** The settings alone, with the learning stats — for the settings screens. */
+  router.get('/:businessId/agent/settings', ...guard, async (req, res) => {
+    const businessId = param(req, 'businessId');
+    const business = await Business.findById(businessId).select('agent');
+    if (!business) {
+      res.status(404).json({ error: 'not found' });
+      return;
+    }
+    res.json(await settingsOf(businessId, business));
+  });
+
   router.patch('/:businessId/agent/settings', ...guard, json, async (req, res) => {
     const parsed = settingsBody.safeParse(req.body);
     if (!parsed.success) {
@@ -131,7 +212,8 @@ export function createAgentRouter(deps: SendDeps): Router {
       return;
     }
 
-    const { enabled, hour, whatsappTo } = parsed.data;
+    const { enabled, hour, whatsappTo, frequency, detail } = parsed.data;
+    const businessId = param(req, 'businessId');
     const update: Record<string, unknown> = {};
 
     if (enabled !== undefined) update['agent.briefings'] = enabled;
@@ -150,23 +232,32 @@ export function createAgentRouter(deps: SendDeps): Router {
       }
     }
 
-    if (Object.keys(update).length === 0) {
+    const preferences = frequency !== undefined || detail !== undefined;
+    if (Object.keys(update).length === 0 && !preferences) {
       res.status(400).json({ error: 'nothing to change' });
       return;
     }
 
-    const business = await Business.findByIdAndUpdate(
-      param(req, 'businessId'),
-      { $set: update },
-      { new: true },
-    ).select('agent');
+    const business =
+      Object.keys(update).length > 0
+        ? await Business.findByIdAndUpdate(businessId, { $set: update }, { new: true }).select(
+            'agent',
+          )
+        : await Business.findById(businessId).select('agent');
 
     if (!business) {
       res.status(404).json({ error: 'not found' });
       return;
     }
 
-    res.json(settingsOf(business));
+    if (preferences) {
+      await setPreferences(businessId, {
+        frequency: frequency as AgentSettings['frequency'] | undefined,
+        detail: detail as AgentSettings['detail'] | undefined,
+      });
+    }
+
+    res.json(await settingsOf(businessId, business));
   });
 
   /**
@@ -219,11 +310,12 @@ type BusinessWithAgent = {
   agent?: { briefings?: boolean; hour?: number; whatsappTo?: string | null } | null;
 };
 
-function settingsOf(business: BusinessWithAgent): AgentSettings {
+async function settingsOf(businessId: string, business: BusinessWithAgent): Promise<AgentSettings> {
   return {
     enabled: business.agent?.briefings !== false,
     hour: business.agent?.hour ?? DEFAULT_BRIEFING_HOUR,
     whatsappTo: business.agent?.whatsappTo ?? null,
+    ...(await learningFor(businessId)),
   };
 }
 
@@ -248,6 +340,8 @@ function toDto(row: BriefingDoc): BriefingDto {
     phrasedBy: row.phrasedBy as BriefingDto['phrasedBy'],
     actions: row.actions.map((action) => ({ label: action.label, href: action.href })),
     readAt: row.readAt?.toISOString() ?? null,
+    detail: (row.detail ?? 'full') as BriefingDto['detail'],
+    fullBody: row.fullBody ?? null,
     createdAt: (row.createdAt as Date).toISOString(),
   };
 }

@@ -201,9 +201,107 @@ export interface Briefing {
   facts: BriefingFacts;
   phrasedBy: PhrasedBy;
   actions: BriefingAction[];
-  /** When the owner opened it. The signal the Learning Layer (3.4) will read. */
+  /** When the owner opened it. The signal the Learning Layer (3.4) reads. */
   readAt: string | null;
+  /**
+   * How much was said. A short briefing carries the full template text in
+   * `fullBody`, behind "Show more", so nothing is ever withheld — only folded.
+   */
+  detail: BriefingDetailLevel;
+  fullBody: string | null;
   createdAt: string;
+}
+
+/* ------------------------------------------------------------------------ */
+/*  The Learning Layer — plan 3.4: track engagement, adjust frequency/detail */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * How often the morning briefing comes, as the owner chose it.
+ *
+ * AUTO is the default and is the Learning Layer: it starts at every day and
+ * moves to NOTABLE on its own when the owner stops opening them (and back when
+ * they start again). The other two are the owner overriding it.
+ * The Monday summary and the alerts are never affected by this setting.
+ */
+export const BRIEFING_FREQUENCY = {
+  AUTO: 'auto',
+  DAILY: 'daily',
+  /** Only on mornings with something to act on — see agent/learning.ts. */
+  NOTABLE: 'notable',
+} as const;
+
+export type BriefingFrequency = (typeof BRIEFING_FREQUENCY)[keyof typeof BRIEFING_FREQUENCY];
+/** What AUTO resolves to on a given morning. */
+export type BriefingCadence = Exclude<BriefingFrequency, 'auto'>;
+
+/** How much each daily and weekly briefing says. Alerts are always full. */
+export const BRIEFING_DETAIL = { AUTO: 'auto', SHORT: 'short', FULL: 'full' } as const;
+
+export type BriefingDetail = (typeof BRIEFING_DETAIL)[keyof typeof BRIEFING_DETAIL];
+export type BriefingDetailLevel = Exclude<BriefingDetail, 'auto'>;
+
+/** Where a briefing was opened from: the notification, or the list in the app/dashboard. */
+export const BRIEFING_READ_VIA = { PUSH: 'push', LIST: 'list' } as const;
+
+export type BriefingReadVia = (typeof BRIEFING_READ_VIA)[keyof typeof BRIEFING_READ_VIA];
+
+/** What the owner did with a briefing beyond opening it. */
+export const BRIEFING_ENGAGEMENT = {
+  /** Tapped "Show more" to read the rest. */
+  EXPANDED: 'expanded',
+  /** Followed one of its links. */
+  ACTED: 'acted',
+} as const;
+
+export type BriefingEngagementEvent =
+  (typeof BRIEFING_ENGAGEMENT)[keyof typeof BRIEFING_ENGAGEMENT];
+
+/**
+ * A body longer than this is folded behind "Show more" in the app and on the
+ * dashboard. Shared because the backend reads "expanded" as a signal only for
+ * briefings that were actually folded — the two must agree on which ones were.
+ */
+export const BRIEFING_PREVIEW_CHARS = 160;
+
+/** What the owner has done with recent briefings — the Learning Layer's input, summarised. */
+export interface BriefingEngagementStats {
+  /** How far back these figures look. */
+  days: number;
+  sent: number;
+  opened: number;
+  /** opened / sent, or null with nothing sent. */
+  openRate: number | null;
+  /** Of those opened, how many from the notification. */
+  fromPush: number;
+  /** Median minutes from sending to opening, over the opened ones. */
+  medianMinutesToOpen: number | null;
+  expanded: number;
+  acted: number;
+}
+
+export interface BriefingAdaptationChange {
+  at: string;
+  field: 'frequency' | 'detail';
+  from: string;
+  to: string;
+  /** Plain words, shown to the owner. */
+  reason: string;
+  by: 'learning' | 'owner';
+}
+
+export interface AgentLearning {
+  /** What the next morning will actually do. */
+  cadence: BriefingCadence;
+  detail: BriefingDetailLevel;
+  engagement: BriefingEngagementStats;
+  lastChange: BriefingAdaptationChange | null;
+  /**
+   * One sentence for the briefings screen when learning has changed something,
+   * e.g. "Daily summaries now come only on days with something to act on…".
+   * Null when nothing was adapted, or when the owner chose the setting.
+   */
+  notice: string | null;
 }
 
 export interface AgentSettings {
@@ -223,6 +321,10 @@ export interface AgentSettings {
    * customer FSM and would be answered with a booking menu.
    */
   whatsappTo: string | null;
+  /** The owner's choice; AUTO lets the Learning Layer decide. */
+  frequency: BriefingFrequency;
+  detail: BriefingDetail;
+  learning: AgentLearning;
 }
 
 export interface BriefingFeed {

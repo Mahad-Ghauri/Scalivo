@@ -1,0 +1,79 @@
+# Scalivo edge. Caddy fetches and renews Let's Encrypt certificates on its own;
+# the only requirement is that every name below resolves to this VM and ports
+# 80 + 443 are open (VCN security list AND the VM firewall: docs/DEPLOYMENT.md).
+#
+# Domains come from deploy/.env: WEB_DOMAIN, API_DOMAIN, ADMIN_DOMAIN.
+# Placeholder setup: scalivo.example, api.scalivo.example, admin.scalivo.example.
+
+
+{
+	email {$ACME_EMAIL}
+	# Uncomment while testing DNS so failed attempts don't hit Let's Encrypt's
+	# production rate limits (5 failures/hour). Remove for real certificates.
+	# acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
+}
+
+(security) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+		-X-Powered-By
+	}
+	encode zstd gzip
+}
+
+# ── API ───────────────────────────────────────────────────────────────────────
+{$API_DOMAIN} {
+	import security
+
+	# OpenWA delivers webhooks to the backend over the internal network, never
+	# through here. Closing the public path removes it as an attack surface.
+	# (Re-open it only if MESSAGING_PROVIDER=meta, whose webhooks come from Meta.)
+	@webhooks path /webhooks /webhooks/*
+	respond @webhooks 404
+
+	# Image uploads are the largest legitimate bodies.
+	request_body {
+		max_size 15MB
+	}
+
+	reverse_proxy backend:3000
+}
+
+# ── Marketplace + owner web dashboard ─────────────────────────────────────────
+{$WEB_DOMAIN} {
+	import security
+	reverse_proxy web:3001
+}
+
+www.{$WEB_DOMAIN} {
+	redir https://{$WEB_DOMAIN}{uri} permanent
+}
+
+# ── Admin panel ───────────────────────────────────────────────────────────────
+{$ADMIN_DOMAIN} {
+	import security
+
+	# Optional IP allowlist: set ADMIN_ALLOW_IPS in deploy/.env to your own
+	# addresses (space-separated CIDRs, e.g. "203.0.113.7/32"). The default
+	# allows everyone; the panel still requires an admin login either way.
+	@outsider not remote_ip {$ADMIN_ALLOW_IPS}
+	respond @outsider 404
+
+	# Optional second lock in front of the login form. Generate a hash with
+	#   docker compose exec caddy caddy hash-password
+	# and uncomment:
+	# basic_auth {
+	# 	admin <bcrypt-hash>
+	# }
+
+	reverse_proxy admin:3004
+}
+
+# ── OpenWA dashboard: intentionally NOT published ─────────────────────────────
+# Reach it over SSH instead:  ssh -L 2785:127.0.0.1:2785 ubuntu@<vm>
+# then open http://localhost:2785. If you ever must publish it, put it behind
+# basic_auth AND an IP allowlist, on its own name (e.g. wa.scalivo.example).

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { AuthenticatedUser, AuthenticatedBusiness } from '@/lib/auth/user';
 import { BusinessSwitcher } from './BusinessSwitcher';
+import { NotificationBell } from './inbox/NotificationBell';
 import { Logo } from '@/components/Logo';
 import { logoutAction } from '@/lib/actions/auth';
 
@@ -21,11 +22,13 @@ const ROUTES = [
   { name: 'Appointments', href: '/appointments' },
   { name: 'Follow-ups', href: '/follow-ups' },
   { name: 'Customers', href: '/customers' },
+  { name: 'Loyalty', href: '/loyalty' },
   { name: 'Reviews', href: '/reviews' },
   { name: 'Services', href: '/services' },
   { name: 'Staff', href: '/staff' },
   { name: 'Grow', href: '/grow' },
   { name: 'Analytics', href: '/analytics' },
+  { name: 'Expenses', href: '/expenses' },
   { name: 'Audit log', href: '/audit' },
   // Next to Settings rather than buried in it: this is where an owner goes when
   // bookings have stopped arriving, and it must be findable in a hurry.
@@ -71,6 +74,8 @@ export function DashboardShell({ user, businesses, currentBusinessId, children }
               );
             })}
           </nav>
+
+          <NotificationBell businessId={currentBusinessId} />
 
           <div className="relative shrink-0 ml-2">
             <button

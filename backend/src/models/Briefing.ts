@@ -1,5 +1,10 @@
 import { Schema, model } from 'mongoose';
-import { ALERT_TYPE, BRIEFING_KIND, PHRASED_BY } from '@scalivo/shared';
+import {
+  ALERT_TYPE,
+  BRIEFING_KIND,
+  BRIEFING_READ_VIA,
+  PHRASED_BY,
+} from '@scalivo/shared';
 
 /**
  * One thing the agent told an owner — SPEC §11.
@@ -20,7 +25,7 @@ import { ALERT_TYPE, BRIEFING_KIND, PHRASED_BY } from '@scalivo/shared';
  *    the phrasing changes. Regenerating it later is not possible — the numbers
  *    describe a morning that has passed.
  *
- * `readAt` is the Learning Layer's (3.4) entire input, which is why it is here
+ * `readAt` is the Learning Layer's (3.4) core input (with readVia/expandedAt/actedAt below), which is why it is here
  * now rather than added later: engagement is a fact about a moment, and a
  * subsystem that starts recording it next term has no history to learn from.
  */
@@ -77,6 +82,26 @@ const briefingSchema = new Schema(
     pushedTo: { type: Number, default: 0 },
 
     readAt: { type: Date, default: null },
+
+    /*
+     * The rest of the Learning Layer's input (agent/learning.ts). Each is a
+     * gesture the owner made, recorded once, never inferred from a page render.
+     */
+
+    /** Opened from the notification, or from the list. Null when unread. */
+    readVia: { type: String, enum: [...Object.values(BRIEFING_READ_VIA), null], default: null },
+    /** Tapped "Show more" — they wanted the whole thing. */
+    expandedAt: { type: Date, default: null },
+    /** Followed one of `actions`. */
+    actedAt: { type: Date, default: null },
+
+    /** What the learning layer chose for this one. Alerts are always 'full'. */
+    detail: { type: String, enum: ['short', 'full'], default: 'full' },
+    /**
+     * The full template text, kept beside a short `body` so "Show more" has
+     * something to show. Null when `body` is already the full version.
+     */
+    fullBody: { type: String, default: null },
   },
   { timestamps: true },
 );

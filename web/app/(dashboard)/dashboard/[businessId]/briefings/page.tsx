@@ -58,7 +58,24 @@ export default async function BriefingsPage({
         </p>
       </div>
 
-      <section className="rounded-xl border border-line bg-white p-6 shadow-sm">
+      {/*
+        What the Learning Layer changed, and why (backend agent/learning.ts).
+        Said out loud with a way back: an owner who reads every briefing in the
+        notification shade looks, from the server, like one who ignores them.
+      */}
+      {feed.settings.learning?.notice && (
+        <p className="rounded-xl bg-brand/[0.06] px-5 py-4 text-[15px] text-ink">
+          {feed.settings.learning.notice}{' '}
+          <a href="#briefing-settings" className="font-semibold text-brand hover:underline">
+            Change
+          </a>
+        </p>
+      )}
+
+      <section
+        id="briefing-settings"
+        className="scroll-mt-6 rounded-xl border border-line bg-white p-6 shadow-sm"
+      >
         <h2 className="text-[17px] font-semibold text-ink">Summaries on your phone</h2>
         <div className="mt-3">
           <AgentSettings businessId={businessId} settings={feed.settings} />

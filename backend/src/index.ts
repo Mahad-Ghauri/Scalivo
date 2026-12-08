@@ -11,8 +11,11 @@ import { createResourceRouter } from './catalog/resources.js';
 import { startApprovalExpiryJob } from './bookings/approval.js';
 import { createHolderRouter } from './crm/holders.js';
 import { createCrmRouter } from './crm/routes.js';
+import { createLoyaltyRouter } from './loyalty/routes.js';
+import { startLoyaltyJob } from './loyalty/earned.js';
 import { createReviewRouter } from './reviews/routes.js';
 import { createAnalyticsRouter } from './analytics/routes.js';
+import { createExpenseRouter } from './expenses/routes.js';
 import { createGrowRouter } from './grow/routes.js';
 import { createRetentionRouter } from './retention/routes.js';
 import { createAgentRouter } from './agent/routes.js';
@@ -32,8 +35,11 @@ import { recordActivity } from './audit/activity.js';
 import { createAuditRouter } from './audit/routes.js';
 import { createImageRouter } from './images/routes.js';
 import { createAdminRouter } from './admin/routes.js';
+import { createInboxRouter } from './push/inbox.js';
 import { createBillingRouter } from './billing/routes.js';
 import { startImageSweepJob } from './images/sweep.js';
+import { createGoogleCalendarCallbackRouter, createGoogleCalendarRouter } from './google/routes.js';
+import { startGoogleCalendarJob } from './google/sync.js';
 import { startLifecycleNoticeJob } from './billing/lifecycle.js';
 import { startRenewalReminderJob } from './billing/renewals.js';
 import { startReviewRequestJob } from './reviews/request.js';
@@ -145,9 +151,11 @@ export function createApp(): Express {
   app.use('/businesses', createCatalogRouter());
   app.use('/businesses', createResourceRouter());
   app.use('/businesses', createCrmRouter());
+  app.use('/businesses', createLoyaltyRouter());
   app.use('/businesses', createHolderRouter());
   app.use('/businesses', createReviewRouter());
   app.use('/businesses', createAnalyticsRouter());
+  app.use('/businesses', createExpenseRouter());
   app.use('/businesses', createGrowRouter());
   app.use('/businesses', createRetentionRouter({ redis, provider }));
   app.use('/businesses', createAgentRouter({ redis, provider }));
@@ -155,7 +163,9 @@ export function createApp(): Express {
   app.use('/businesses', createCalendarRouter(redis, provider));
   app.use('/businesses', createFollowUpRouter());
   app.use('/businesses', createExportRouter());
+  app.use('/businesses', createGoogleCalendarRouter());
   app.use('/businesses', createImageRouter(redis));
+  app.use('/businesses', createInboxRouter());
   app.use(createBillingRouter());
   app.use('/admin', createAdminRouter());
 
@@ -163,6 +173,8 @@ export function createApp(): Express {
   // tenant — see public/routes.ts for why it can never live under /businesses.
   app.use('/public', createPublicRouter(redis, provider));
   app.use('/public', createCalendarFeedRouter(redis));
+  // Google's OAuth redirect lands here (a browser navigation, no session): see google/routes.ts.
+  app.use('/public', createGoogleCalendarCallbackRouter());
 
   // Deposits (SPEC §12): the payment page's data under /public, and the
   // gateway's return under /payments. Both anonymous; see payments/routes.ts.
@@ -216,6 +228,10 @@ async function main() {
   // clears uploads a crash left half-done. No-op without STORAGE_* config.
   startImageSweepJob();
 
+  // Every minute, SINGLE INSTANCE: Google Calendar two-way sync. Outbound each
+  // tick, Google busy time every five minutes. No-op without GOOGLE_* config.
+  startGoogleCalendarJob();
+
   // Hourly: pushes owners a renewal reminder before and just after their paid period ends.
   startRenewalReminderJob();
 
@@ -230,6 +246,10 @@ async function main() {
   // couple of hours after an appointment ends, and nobody can tell the
   // difference. SINGLE INSTANCE, like the two above.
   startReviewRequestJob({ redis, provider: createMessagingProvider() });
+
+  // Every five minutes, waking hours only: "you've earned a reward", once per
+  // reward per cycle (loyalty/earned.ts). SINGLE INSTANCE like the others.
+  startLoyaltyJob({ redis, provider: createMessagingProvider() });
 
   // Every minute: a released slot is only worth something while it can still
   // be resold. SINGLE INSTANCE, like the others — two passes would both

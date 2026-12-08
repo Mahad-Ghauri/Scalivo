@@ -10,12 +10,18 @@ import 'package:http/http.dart' as http;
 import 'media_models.dart';
 import 'models.dart';
 import 'growth_models.dart';
+import 'expense_models.dart';
+export 'expense_models.dart';
+import 'loyalty_models.dart';
+export 'loyalty_models.dart';
 export 'media_models.dart';
 import 'briefing_models.dart';
+import 'inbox_models.dart';
 import 'audit_models.dart';
 export 'audit_models.dart';
 import 'owner_booking_models.dart';
 import 'plan_models.dart';
+import 'google_calendar_models.dart';
 export 'plan_models.dart';
 import '../format.dart';
 
@@ -641,6 +647,109 @@ class ApiClient {
   Future<void> recomputeProfile(String businessId, String clientId) =>
       _send('POST', '/businesses/$businessId/clients/$clientId/recompute');
 
+  /// The business's loyalty rate and rewards (3.5).
+  Future<LoyaltySettings> loyaltySettings(String businessId) => _growth(
+    businessId,
+    'GET',
+    '/loyalty',
+    LoyaltySettings.fromJson,
+  );
+
+  /// Points per Rs 100 of completed spend. Owner only.
+  Future<LoyaltySettings> setLoyaltyRate(String businessId, int pointsPer100) =>
+      _growth(
+        businessId,
+        'PATCH',
+        '/loyalty',
+        LoyaltySettings.fromJson,
+        body: {'pointsPer100': pointsPer100},
+      );
+
+  /// Create ([rewardId] null) or change a reward. Owner only.
+  Future<LoyaltyReward> saveLoyaltyReward(
+    String businessId, {
+    String? rewardId,
+    String? name,
+    int? pointsCost,
+    String? description,
+    bool clearDescription = false,
+    bool? active,
+  }) {
+    if (rewardId != null && !_objectId.hasMatch(rewardId)) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid reward');
+    }
+    return _growth(
+      businessId,
+      rewardId == null ? 'POST' : 'PATCH',
+      rewardId == null ? '/loyalty/rewards' : '/loyalty/rewards/$rewardId',
+      LoyaltyReward.fromJson,
+      body: {
+        'name': ?name,
+        'pointsCost': ?pointsCost,
+        if (description != null || clearDescription)
+          'description': clearDescription ? null : description,
+        'active': ?active,
+      },
+    );
+  }
+
+  Future<void> deleteLoyaltyReward(String businessId, String rewardId) async {
+    if (!_objectId.hasMatch(rewardId)) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid reward');
+    }
+    await _growth(businessId, 'DELETE', '/loyalty/rewards/$rewardId', (j) => j);
+  }
+
+  /// One customer's points, rewards and redemption history.
+  Future<ClientLoyalty> clientLoyalty(String businessId, String clientId) {
+    if (!_objectId.hasMatch(clientId)) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid client');
+    }
+    return _growth(
+      businessId,
+      'GET',
+      '/clients/$clientId/loyalty',
+      ClientLoyalty.fromJson,
+    );
+  }
+
+  /// Hand a reward over at the visit. Owner only; 409 when points fall short.
+  Future<ClientLoyalty> redeemLoyaltyReward(
+    String businessId,
+    String clientId,
+    String rewardId,
+  ) {
+    if (!_objectId.hasMatch(clientId) || !_objectId.hasMatch(rewardId)) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid reward');
+    }
+    return _growth(
+      businessId,
+      'POST',
+      '/clients/$clientId/loyalty/redemptions',
+      (json) => ClientLoyalty.fromJson(wireMap(json['loyalty'])),
+      body: {'rewardId': rewardId},
+    );
+  }
+
+  /// Give the points back within 24 hours of a mistaken redemption. Owner only.
+  Future<ClientLoyalty> undoLoyaltyRedemption(
+    String businessId,
+    String clientId,
+    String redemptionId,
+  ) {
+    if (!_objectId.hasMatch(clientId) || !_objectId.hasMatch(redemptionId)) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid redemption');
+    }
+    return _growth(
+      businessId,
+      'DELETE',
+      '/clients/$clientId/loyalty/redemptions/$redemptionId',
+      (json) => ClientLoyalty.fromJson(wireMap(json['loyalty'])),
+    );
+  }
+
+  static final _objectId = RegExp(r'^[a-fA-F0-9]{24}$');
+
   Future<List<AppointmentHolderItem>> appointmentHolders(
     String businessId,
     String clientId,
@@ -708,6 +817,62 @@ class ApiClient {
       ),
     );
   }
+
+  // Google Calendar two-way sync (backend/src/google/routes.ts).
+  Future<GoogleCalendarStatus> googleCalendar(String businessId) => _growth(
+    businessId,
+    'GET',
+    '/google-calendar',
+    GoogleCalendarStatus.fromJson,
+  );
+
+  /// The Google consent page to open in the browser.
+  Future<Uri> googleCalendarConnectUrl(String businessId) => _growth(
+    businessId,
+    'POST',
+    '/google-calendar/connect',
+    (json) {
+      final url = Uri.parse(json['url'] as String);
+      if (url.scheme != 'https' || url.host != 'accounts.google.com') {
+        throw const FormatException('unexpected consent url');
+      }
+      return url;
+    },
+  );
+
+  Future<void> saveGoogleCalendarMapping(
+    String businessId, {
+    required List<({String calendarId, String? staffId})> calendars,
+    required bool includePhone,
+  }) => _growth(
+    businessId,
+    'PUT',
+    '/google-calendar',
+    (_) {},
+    body: {
+      'calendars': [
+        for (final c in calendars)
+          {'calendarId': c.calendarId, 'staffId': c.staffId},
+      ],
+      'includePhone': includePhone,
+    },
+  );
+
+  Future<void> syncGoogleCalendar(String businessId) => _growth(
+    businessId,
+    'POST',
+    '/google-calendar/sync',
+    (_) {},
+    timeout: const Duration(seconds: 60),
+  );
+
+  Future<void> disconnectGoogleCalendar(String businessId) => _growth(
+    businessId,
+    'DELETE',
+    '/google-calendar',
+    (_) {},
+    timeout: const Duration(seconds: 60),
+  );
 
   // Owner growth tools reuse this client's authentication, timeout and error handling.
   Future<T> _growth<T>(
@@ -1066,35 +1231,182 @@ class ApiClient {
     query: {'limit': '20'},
   );
 
-  Future<void> markBriefingRead(String businessId, String briefingId) {
-    if (!RegExp(r'^[a-fA-F0-9]{24}$').hasMatch(briefingId)) {
+  /// [via] is 'push' when opened from the notification, else 'list'.
+  Future<void> markBriefingRead(
+    String businessId,
+    String briefingId, {
+    String via = 'list',
+  }) {
+    if (!RegExp(r'^[a-fA-F0-9]{24}$').hasMatch(briefingId) ||
+        !['push', 'list'].contains(via)) {
       throw const ApiException(ApiErrorKind.validation, 'Invalid briefing');
     }
-    return _growth(businessId, 'POST', '/agent/briefings/$briefingId/read', (
-      json,
-    ) {
-      if (json['readAt'] != null) wireDate(json['readAt']);
-    });
+    return _growth(
+      businessId,
+      'POST',
+      '/agent/briefings/$briefingId/read',
+      (json) {
+        if (json['readAt'] != null) wireDate(json['readAt']);
+      },
+      body: {'via': via},
+    );
+  }
+
+  /// "Show more" ('expanded') or a link followed ('acted'). Also marks it read.
+  Future<void> recordBriefingEngagement(
+    String businessId,
+    String briefingId,
+    String event,
+  ) {
+    if (!RegExp(r'^[a-fA-F0-9]{24}$').hasMatch(briefingId) ||
+        !['expanded', 'acted'].contains(event)) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid briefing');
+    }
+    return _growth(
+      businessId,
+      'POST',
+      '/agent/briefings/$briefingId/engagement',
+      (json) {
+        if (json['readAt'] != null) wireDate(json['readAt']);
+      },
+      body: {'event': event},
+    );
+  }
+
+  /// The notification inbox, newest first. [before] is the previous page's `nextBefore`.
+  Future<InboxPage> inbox(String businessId, {String? before, int limit = 30}) {
+    if (before != null && !RegExp(r'^[a-fA-F0-9]{24}$').hasMatch(before)) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid page');
+    }
+    return _growth(
+      businessId,
+      'GET',
+      '/notifications',
+      InboxPage.fromJson,
+      query: {'limit': '$limit', 'before': ?before},
+    );
+  }
+
+  Future<int> inboxUnreadCount(String businessId) =>
+      _growth(businessId, 'GET', '/notifications/unread-count', (json) => wireCount(json['unread']));
+
+  /// Marks [ids] read for this owner, or everything when [ids] is null. Returns the new unread count.
+  Future<int> markInboxRead(String businessId, {List<String>? ids}) {
+    if (ids != null && (ids.isEmpty || ids.any((id) => !RegExp(r'^[a-fA-F0-9]{24}$').hasMatch(id)))) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid notification');
+    }
+    return _growth(
+      businessId,
+      'POST',
+      '/notifications/read',
+      (json) => wireCount(json['unread']),
+      body: ids == null ? {'all': true} : {'ids': ids},
+    );
   }
 
   Future<AgentSettings> updateAgentSettings(
     String businessId, {
     bool? enabled,
     int? hour,
+    String? frequency,
+    String? detail,
   }) {
-    if ((enabled == null && hour == null) ||
+    if ((enabled == null && hour == null && frequency == null && detail == null) ||
         (hour != null && (hour < 5 || hour > 11))) {
       throw const ApiException(
         ApiErrorKind.validation,
         'Choose a briefing time between 5 AM and 11 AM',
       );
     }
+    if ((frequency != null && !kBriefingFrequencies.contains(frequency)) ||
+        (detail != null && !kBriefingDetails.contains(detail))) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid briefing setting');
+    }
     return _growth(
       businessId,
       'PATCH',
       '/agent/settings',
       AgentSettings.fromJson,
-      body: {'enabled': ?enabled, 'hour': ?hour},
+      body: {
+        'enabled': ?enabled,
+        'hour': ?hour,
+        'frequency': ?frequency,
+        'detail': ?detail,
+      },
+    );
+  }
+
+  /// One month's expenses (recurring ones included), or every expense.
+  Future<ExpensePage> expenses(
+    String businessId, {
+    String? month,
+    int page = 1,
+  }) {
+    if (month != null && !RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month)) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid month');
+    }
+    return _growth(
+      businessId,
+      'GET',
+      '/expenses',
+      ExpensePage.fromJson,
+      query: {'month': ?month, 'page': '$page'},
+    );
+  }
+
+  /// Create ([expenseId] null) or replace an expense. Owner only.
+  Future<ExpenseItem> saveExpense(
+    String businessId, {
+    String? expenseId,
+    required String category,
+    required int amountMinor,
+    required DateTime date,
+    String note = '',
+    bool recurring = false,
+    String? endMonth,
+  }) async {
+    if (expenseId != null && !RegExp(r'^[a-fA-F0-9]{24}$').hasMatch(expenseId)) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid expense');
+    }
+    final body = {
+      'category': category,
+      'amountMinor': amountMinor,
+      'date': isoDate(date),
+      'note': note.trim(),
+      'recurring': recurring,
+      'endMonth': recurring ? endMonth : null,
+    };
+    return _growth(
+      businessId,
+      expenseId == null ? 'POST' : 'PUT',
+      expenseId == null ? '/expenses' : '/expenses/$expenseId',
+      (json) => ExpenseItem.fromJson(wireMap(json['expense'])),
+      body: body,
+    );
+  }
+
+  Future<void> deleteExpense(String businessId, String expenseId) async {
+    if (!RegExp(r'^[a-fA-F0-9]{24}$').hasMatch(expenseId)) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid expense');
+    }
+    await _growth(businessId, 'DELETE', '/expenses/$expenseId', (json) => json);
+  }
+
+  /// Revenue − expenses for [month], with [months] of trend ending there.
+  Future<ProfitReport> profit(
+    String businessId, {
+    String? month,
+    int months = 6,
+  }) {
+    if (months < 1 || months > 12) {
+      throw const ApiException(ApiErrorKind.validation, 'Invalid period');
+    }
+    return _growth(
+      businessId,
+      'GET',
+      '/analytics/profit',
+      ProfitReport.fromJson,
+      query: {'month': ?month, 'months': '$months'},
     );
   }
 

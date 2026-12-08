@@ -18,3 +18,5 @@ export * from './types/retention.js';
 export * from './types/agent.js';
 export * from './types/evaluation.js';
 export * from './types/me.js';
+export * from './types/loyalty.js';
+export * from './types/expenses.js';

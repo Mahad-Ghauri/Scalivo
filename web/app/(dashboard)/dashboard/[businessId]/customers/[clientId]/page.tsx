@@ -1,9 +1,11 @@
 import { CustomerBookingTools } from '@/components/dashboard/CustomerBookingTools';
+import { CustomerLoyalty } from '@/components/dashboard/CustomerLoyalty';
+import { getCurrentUser } from '@/lib/auth/user';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ApiError, fetchApi } from '@/lib/api-client';
 import { formatPrice } from '@/lib/marketplace';
-import { BOOKING_STATUS } from '@scalivo/shared';
+import { BOOKING_STATUS, type ClientLoyalty } from '@scalivo/shared';
 
 interface ProfileView {
   clientId: string;
@@ -99,6 +101,13 @@ export default async function CustomerDetailPage({
   let detail: CrmDetailResponse | null = null;
   let business: BusinessResponse | null = null;
   let holders: { id: string; name: string; active: boolean }[] = [];
+  // Secondary: the profile still renders if points cannot be loaded.
+  const [loyalty, session] = await Promise.all([
+    fetchApi<ClientLoyalty>(`/businesses/${businessId}/clients/${clientId}/loyalty`, {
+      cache: 'no-store',
+    }).catch(() => null),
+    getCurrentUser(),
+  ]);
 
   try {
     const [detailRes, businessRes, holdersRes] = await Promise.all([
@@ -237,6 +246,16 @@ export default async function CustomerDetailPage({
         )}
 
         <CustomerBookingTools businessId={businessId} clientId={clientId} holders={holders} />
+
+        {loyalty && (
+          <CustomerLoyalty
+            businessId={businessId}
+            clientId={clientId}
+            initial={loyalty}
+            canRedeem={session?.user.role === 'owner'}
+            timezone={timezone}
+          />
+        )}
 
         {/* Booking History */}
         <div>

@@ -1,0 +1,99 @@
+name: deploy
+
+# MANUAL ONLY. Nothing here runs on push. Actions → deploy → Run workflow.
+#
+# 1. Builds backend, web and admin images and pushes them to GHCR, tagged with
+#    the commit SHA and `latest`.
+# 2. Optionally SSHes to the VM and runs deploy/scripts/deploy.sh <sha>, which
+#    pulls those images and restarts the three app containers.
+#
+# Repository settings it needs (docs/DEPLOYMENT.md §10):
+#   Variables: WEB_DOMAIN, API_DOMAIN                 (baked into the web bundle)
+#   Secrets:   DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+#              (only for the deploy step)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: 'Image platforms. The Oracle A1 VM needs linux/arm64; add linux/amd64 for an x86 VPS (doubles build time under emulation).'
+        default: linux/arm64
+        type: choice
+        options:
+          - linux/arm64
+          - linux/amd64
+          - linux/arm64,linux/amd64
+      deploy:
+        description: 'Roll the VM to the new images after pushing'
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      matrix:
+        app: [backend, web, admin]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image name
+        id: name
+        # GHCR names must be lowercase; github.repository may not be.
+        run: echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.app }}/Dockerfile
+          platforms: ${{ inputs.platforms }}
+          push: true
+          tags: |
+            ${{ steps.name.outputs.prefix }}-${{ matrix.app }}:${{ github.sha }}
+            ${{ steps.name.outputs.prefix }}-${{ matrix.app }}:latest
+          build-args: |
+            NEXT_PUBLIC_API_BASE=https://${{ vars.API_DOMAIN }}
+            NEXT_PUBLIC_SITE_URL=https://${{ vars.WEB_DOMAIN }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  roll:
+    needs: images
+    if: ${{ inputs.deploy }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: SSH to the VM and deploy
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          # Pinned host key: never trust-on-first-use from CI.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes "$USER@$HOST" \
+            "cd ~/scalivo && git fetch --quiet origin && git checkout --quiet $TAG && ./deploy/scripts/deploy.sh $TAG"

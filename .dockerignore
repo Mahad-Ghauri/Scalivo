@@ -1,0 +1,37 @@
+# Build context for backend/Dockerfile, web/Dockerfile and admin/Dockerfile
+# (all three build from the repository root: they need the pnpm workspace).
+#
+# ALLOWLIST, not a denylist. Everything is excluded unless named below, so a
+# secret dropped anywhere in the repo (a Firebase key in the root, backend/.env,
+# backend/secrets/) can never reach an image layer or a registry by accident.
+
+*
+
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!shared/
+!backend/
+!web/
+!admin/
+
+# Re-exclude what lives inside the allowed folders.
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+**/secrets
+**/*adminsdk*.json
+**/*service-account*.json
+**/*.pem
+**/*.key
+**/*.log
+**/.DS_Store
+backend/tests
+admin/tests
+**/vitest*.config.ts

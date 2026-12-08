@@ -322,7 +322,7 @@ void main() {
       expect(find.byTooltip(tool).hitTestable(), findsOneWidget, reason: '$tool under Clients');
     }
     expect(find.bySemanticsLabel('Search clients'), findsOneWidget);
-    await expectRows('Grow', ['Booking link & listing', 'Campaigns', 'Reviews', 'Analytics', 'Briefings']);
+    await expectRows('Grow', ['Booking link & listing', 'Campaigns', 'Loyalty rewards', 'Reviews', 'Analytics', 'Briefings']);
     await expectRows('Business', ['Services', 'Staff', 'Rooms & equipment', 'Business profile', 'Photos', 'Plan', 'Audit log', 'Booking window']);
     expect(tester.takeException(), isNull);
   });

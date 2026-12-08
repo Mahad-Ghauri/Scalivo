@@ -26,6 +26,17 @@ const blockedTimeSchema = new Schema(
     endsAt: { type: Date, required: true },
 
     reason: { type: String, default: null },
+
+    /**
+     * null: the owner made it in Scalivo. 'google': mirrored from a busy event
+     * in a mapped Google calendar (google/inbound.ts), and replaced or removed
+     * by the next sync — the owner changes it in Google, not here.
+     */
+    source: { type: String, default: null },
+    externalCalendarId: { type: String, default: null },
+    externalEventId: { type: String, default: null },
+    /** Bookings the owner was already told this block overlaps, so each conflict is pushed once. */
+    notifiedBookingIds: { type: [String], default: undefined },
   },
   { timestamps: true },
 );
@@ -33,5 +44,10 @@ const blockedTimeSchema = new Schema(
 // Availability asks "what blocks this day?" — a range scan over one business.
 blockedTimeSchema.index({ businessId: 1, startsAt: 1, endsAt: 1 });
 blockedTimeSchema.index({ businessId: 1, resourceId: 1, startsAt: 1, endsAt: 1 });
+// One block per Google event: the sync upserts on this, so a replayed page is harmless.
+blockedTimeSchema.index(
+  { businessId: 1, externalCalendarId: 1, externalEventId: 1 },
+  { unique: true, partialFilterExpression: { source: 'google' } },
+);
 
 export const BlockedTime = model('BlockedTime', blockedTimeSchema);

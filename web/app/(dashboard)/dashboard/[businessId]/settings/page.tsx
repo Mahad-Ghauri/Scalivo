@@ -4,6 +4,8 @@ import { ExportPanel } from '@/components/dashboard/ExportPanel';
 import { PlanCard } from '@/components/dashboard/PlanCard';
 import type { PlanSummary } from '@scalivo/shared';
 import type { FeedStatus } from '@/lib/actions/calendar-feed';
+import { GoogleCalendarPanel } from '@/components/dashboard/GoogleCalendarPanel';
+import type { GoogleCalendarStatus } from '@/lib/actions/google-calendar';
 
 /**
  * Business settings and the public profile.
@@ -22,6 +24,7 @@ export default async function DashboardSettingsPage({
   let feed: FeedStatus = { enabled: false, createdAt: null };
   let staff: { id: string; name: string }[] = [];
   let plan: PlanSummary | null = null;
+  let google: GoogleCalendarStatus | null = null;
   try {
     business = await fetchApi<EditableBusiness>(`/businesses/${businessId}`);
   } catch {
@@ -34,6 +37,9 @@ export default async function DashboardSettingsPage({
       .catch(() => undefined),
     fetchApi<FeedStatus>(`/businesses/${businessId}/calendar-feed`, { cache: 'no-store' })
       .then((f) => (feed = f))
+      .catch(() => undefined),
+    fetchApi<GoogleCalendarStatus>(`/businesses/${businessId}/google-calendar`, { cache: 'no-store' })
+      .then((g) => (google = g))
       .catch(() => undefined),
     fetchApi<{ staff: { id: string; name: string }[] }>(`/businesses/${businessId}/staff`)
       .then((r) => (staff = r.staff.map(({ id, name }) => ({ id, name }))))
@@ -59,6 +65,7 @@ export default async function DashboardSettingsPage({
             feed={feed}
             staff={staff}
           />
+          <GoogleCalendarPanel businessId={businessId} initial={google} />
         </>
       ) : (
         <div className="rounded-2xl border border-red-100 bg-red-50 p-12 text-center shadow-sm">

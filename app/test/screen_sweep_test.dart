@@ -19,6 +19,7 @@ import 'package:scalivo_owner/screens/photos_screen.dart';
 import 'package:scalivo_owner/screens/plan_screen.dart';
 import 'package:scalivo_owner/screens/poster_screen.dart';
 import 'package:scalivo_owner/screens/reviews_screen.dart';
+import 'package:scalivo_owner/screens/loyalty_screen.dart';
 import 'package:scalivo_owner/screens/services_screen.dart';
 import 'package:scalivo_owner/screens/staff_screen.dart';
 import 'package:scalivo_owner/state/auth_controller.dart';
@@ -57,6 +58,7 @@ void main() {
     'Campaigns': () => const CampaignScreen(),
     'Import': () => const ClientImportScreen(),
     'Follow-ups': () => const FollowUpsScreen(),
+    'Loyalty rewards': () => const LoyaltyScreen(),
     'Booking link & listing': () => const GrowScreen(),
     'Photos': () => const PhotosScreen(),
     'Plan': () => const PlanScreen(),

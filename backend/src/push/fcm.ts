@@ -3,6 +3,7 @@ import { type App, cert, initializeApp } from 'firebase-admin/app';
 import { type BatchResponse, getMessaging } from 'firebase-admin/messaging';
 import { env } from '../config/env.js';
 import { User } from '../models/User.js';
+import { OwnerNotification } from '../models/OwnerNotification.js';
 import { logger } from '../lib/logger.js';
 
 /**
@@ -87,6 +88,8 @@ export interface PushMessage {
   /** Sent in data so the app can open the exact appointment or customer. */
   bookingId?: string;
   clientId?: string;
+  /** For a briefing push: which briefing it was, so opening it from the notification is credited exactly. */
+  briefingId?: string;
   /** ISO instant of the appointment, so the app can open the right calendar day without a lookup. */
   startsAt?: Date;
   /**
@@ -116,6 +119,7 @@ function dataFor(businessId: string, message: PushMessage): Record<string, strin
     ...(message.kind && { kind: message.kind }),
     ...(message.bookingId && { bookingId: message.bookingId }),
     ...(message.clientId && { clientId: message.clientId }),
+    ...(message.briefingId && { briefingId: message.briefingId }),
     ...(message.startsAt && { startsAt: message.startsAt.toISOString() }),
   };
 }
@@ -126,16 +130,46 @@ function dataFor(businessId: string, message: PushMessage): Record<string, strin
  * Returns how many devices accepted it. Zero is meaningful to the caller: it is
  * the signal to escalate to the next tier, because nothing reached anybody.
  *
+ * Every call is also kept in the owner's inbox (models/OwnerNotification.ts),
+ * whether or not any device was reached.
+ *
  * Never throws. Most callers claim the event first (so it is sent once) and push
  * second; a throw there would lose the push and, in a batch job, the rest of the
  * batch. A failure is logged and reported as zero devices reached.
  */
 export async function pushToOwners(businessId: string, message: PushMessage): Promise<number> {
+  // The inbox copy and the push run side by side: an owner with no phone
+  // registered, or a server with no Firebase credential, still finds it in the
+  // inbox, and a slow or failing write never delays the push.
+  const [, reached] = await Promise.all([store(businessId, message), deliver(businessId, message)]);
+  return reached;
+}
+
+async function deliver(businessId: string, message: PushMessage): Promise<number> {
   try {
     return await send(businessId, message);
   } catch (err) {
     logger.error({ err, businessId, kind: message.kind, channel: message.channel }, 'push failed');
     return 0;
+  }
+}
+
+/** Keep the notification for the in-app inbox. Never throws: a lost inbox row must not cost the push. */
+async function store(businessId: string, message: PushMessage): Promise<void> {
+  try {
+    await OwnerNotification.create({
+      businessId,
+      kind: message.kind ?? null,
+      title: message.title,
+      body: message.body,
+      channel: message.channel,
+      route: message.route ?? null,
+      bookingId: message.bookingId ?? null,
+      clientId: message.clientId ?? null,
+      startsAt: message.startsAt ?? null,
+    });
+  } catch (err) {
+    logger.error({ err, businessId, kind: message.kind }, 'could not store notification for the inbox');
   }
 }
 

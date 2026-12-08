@@ -1,6 +1,8 @@
 import {
+  BRIEFING_KIND,
   PHRASED_BY,
   type AlertType,
+  type BriefingDetailLevel,
   type BriefingFacts,
   type BriefingKind,
   type PhrasedBy,
@@ -55,11 +57,15 @@ export interface BriefingRequest {
   /** E.164 without '+', or null. See AgentSettings.whatsappTo. */
   whatsappTo?: string | null;
   sessionId?: string | null;
+  /** From the Learning Layer (agent/learning.ts). Ignored for alerts, which are always full. */
+  detail?: BriefingDetailLevel;
 }
 
 export type BriefingResult =
   | { sent: true; briefingId: string; phrasedBy: PhrasedBy; pushedTo: number }
-  | { sent: false; reason: 'already_sent' };
+  | { sent: false; reason: 'already_sent' }
+  /** Notable-only mode, and nothing today needed a decision — agent/learning.ts. */
+  | { sent: false; reason: 'quiet_day' };
 
 export async function deliverBriefing(
   deps: SendDeps,
@@ -67,7 +73,14 @@ export async function deliverBriefing(
 ): Promise<BriefingResult> {
   const { businessId, dedupeKey, kind, facts, scheduledFor } = request;
 
-  const plain = template(facts, request.businessName, request.timezone);
+  const detail: BriefingDetailLevel =
+    kind === BRIEFING_KIND.ALERT ? 'full' : (request.detail ?? 'full');
+  const plain = template(facts, request.businessName, request.timezone, detail);
+  // A short briefing keeps the whole text behind "Show more": folded, never withheld.
+  const fullBody =
+    detail === 'short'
+      ? template(facts, request.businessName, request.timezone, 'full').body
+      : null;
 
   let briefing;
   try {
@@ -85,6 +98,8 @@ export async function deliverBriefing(
       facts,
       phrasedBy: PHRASED_BY.TEMPLATE,
       actions: plain.actions,
+      detail,
+      fullBody: fullBody === plain.body ? null : fullBody,
     });
   } catch (err) {
     // The only expected failure: this occasion has already been briefed, by an
@@ -98,7 +113,7 @@ export async function deliverBriefing(
   let body = plain.body;
   let phrasedBy: PhrasedBy = PHRASED_BY.TEMPLATE;
 
-  const rewritten = await rephrase(plain.body);
+  const rewritten = await rephrase(plain.body, detail);
   if (rewritten) {
     body = rewritten;
     phrasedBy = PHRASED_BY.GEMINI;
@@ -112,6 +127,7 @@ export async function deliverBriefing(
     // it on Android without also silencing "your WhatsApp is down".
     channel: PUSH_CHANNEL.BRIEFING,
     route: '/briefings',
+    briefingId,
   }).catch((err) => {
     // A push failure must not lose the briefing that is already stored.
     logger.warn({ err, businessId }, 'could not push briefing — it is in the dashboard');
@@ -123,7 +139,7 @@ export async function deliverBriefing(
   await copyToWhatsapp(deps, request, plain.headline, body);
 
   logger.info(
-    { businessId, kind, alertType: request.alertType ?? null, phrasedBy, pushedTo, briefingId },
+    { businessId, kind, alertType: request.alertType ?? null, phrasedBy, detail, pushedTo, briefingId },
     'briefing sent',
   );
 

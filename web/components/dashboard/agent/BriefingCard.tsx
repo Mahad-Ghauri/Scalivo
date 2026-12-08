@@ -2,8 +2,17 @@
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { BRIEFING_KIND, PHRASED_BY, type Briefing } from '@scalivo/shared';
-import { markBriefingReadAction } from '@/app/(dashboard)/dashboard/[businessId]/briefings/actions';
+import {
+  BRIEFING_ENGAGEMENT,
+  BRIEFING_KIND,
+  BRIEFING_PREVIEW_CHARS,
+  PHRASED_BY,
+  type Briefing,
+} from '@scalivo/shared';
+import {
+  markBriefingReadAction,
+  recordBriefingEngagementAction,
+} from '@/app/(dashboard)/dashboard/[businessId]/briefings/actions';
 import { briefingLabel, briefingWhen } from '@/lib/agent';
 
 /**
@@ -30,8 +39,29 @@ export function BriefingCard({
 }) {
   const [pending, startTransition] = useTransition();
   const [read, setRead] = useState(briefing.readAt !== null);
+  const [expanded, setExpanded] = useState(false);
 
   const isAlert = briefing.kind === BRIEFING_KIND.ALERT;
+
+  /*
+   * Folded behind "Show more" at the same length the app folds at, so the
+   * Learning Layer can read "Show more" as a signal (backend agent/learning.ts).
+   * A short briefing keeps its full text in `fullBody`.
+   */
+  const folded = briefing.fullBody !== null || briefing.body.length > BRIEFING_PREVIEW_CHARS;
+  const text = expanded
+    ? (briefing.fullBody ?? briefing.body)
+    : briefing.fullBody !== null || !folded
+      ? briefing.body
+      : `${briefing.body.slice(0, BRIEFING_PREVIEW_CHARS).trimEnd()}…`;
+
+  /** Recorded quietly: a lost signal must never get in the owner's way. */
+  function engage(event: (typeof BRIEFING_ENGAGEMENT)[keyof typeof BRIEFING_ENGAGEMENT]) {
+    setRead(true);
+    startTransition(() => {
+      void recordBriefingEngagementAction(businessId, briefing.id, event);
+    });
+  }
 
   function markRead() {
     if (read) return;
@@ -56,7 +86,19 @@ export function BriefingCard({
       </div>
 
       <h3 className="mt-1.5 text-[17px] font-semibold text-ink">{briefing.headline}</h3>
-      <p className="mt-1.5 text-[15px] leading-relaxed text-ink">{briefing.body}</p>
+      <p className="mt-1.5 text-[15px] leading-relaxed text-ink">{text}</p>
+      {folded && !expanded && (
+        <button
+          type="button"
+          onClick={() => {
+            setExpanded(true);
+            engage(BRIEFING_ENGAGEMENT.EXPANDED);
+          }}
+          className="mt-1 text-[14px] font-semibold text-brand hover:underline"
+        >
+          Show more
+        </button>
+      )}
 
       {briefing.actions.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-2">
@@ -64,7 +106,7 @@ export function BriefingCard({
             <Link
               key={action.href}
               href={`/dashboard/${businessId}${action.href}`}
-              onClick={markRead}
+              onClick={() => engage(BRIEFING_ENGAGEMENT.ACTED)}
               className="inline-flex h-9 items-center rounded-full border border-line px-4 text-[14px] font-semibold text-ink hover:bg-surface"
             >
               {action.label}

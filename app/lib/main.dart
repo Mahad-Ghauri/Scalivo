@@ -171,7 +171,8 @@ class _RootState extends State<_Root> {
           '/profile' => const BusinessProfileScreen(),
           // An image taken down by Scalivo.
           '/photos' => const PhotosScreen(),
-          _ => const BriefingsScreen(),
+          // A briefing notification: the receipt says it was opened from it.
+          _ => BriefingsScreen(fromPush: true, pushBriefingId: target.briefingId),
         },
       ));
     });

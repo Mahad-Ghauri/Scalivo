@@ -1,10 +1,12 @@
 import Link from 'next/link';
-import type { AnalyticsReport, Granularity } from '@scalivo/shared';
+import type { AnalyticsReport, Granularity, ProfitReport } from '@scalivo/shared';
 import { fetchApi } from '@/lib/api-client';
 import { formatPrice } from '@/lib/format';
 import { RevenueChart } from '@/components/dashboard/RevenueChart';
 import { StatusBreakdown } from '@/components/dashboard/StatusBreakdown';
 import { StatCard } from '@/components/dashboard/StatCard';
+import { ProfitSection } from '@/components/dashboard/ProfitSection';
+import { MONTH_PATTERN } from '@/lib/expenses';
 
 /**
  * Revenue and analytics — SPEC §7.
@@ -60,11 +62,12 @@ export default async function DashboardAnalyticsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { businessId } = await params;
-  const { range: rangeParam } = await searchParams;
+  const { range: rangeParam, profit: profitParam } = await searchParams;
 
   const range = RANGES.find((option) => option.key === rangeParam) ?? DEFAULT_RANGE;
 
   let report: AnalyticsReport | null = null;
+  let profit: ProfitReport | null = null;
   let error = false;
 
   try {
@@ -74,6 +77,14 @@ export default async function DashboardAnalyticsPage({
     report = await fetchApi<AnalyticsReport>(`/businesses/${businessId}/analytics`, {
       params: { from, to, granularity: range.granularity },
     });
+    // Its own month (?profit=YYYY-MM), and optional: a failure here must not
+    // take the rest of the page down with it.
+    profit = await fetchApi<ProfitReport>(`/businesses/${businessId}/analytics/profit`, {
+      params: {
+        month: typeof profitParam === 'string' && MONTH_PATTERN.test(profitParam) ? profitParam : undefined,
+        months: '6',
+      },
+    }).catch(() => null);
   } catch {
     error = true;
   }
@@ -158,6 +169,8 @@ export default async function DashboardAnalyticsPage({
                 description="Every status, in this range"
               />
             </div>
+
+            {profit && <ProfitSection businessId={businessId} report={profit} rangeKey={range.key} />}
 
             <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
               <RevenueChart series={report.series} granularity={report.range.granularity} />

@@ -17,6 +17,7 @@ import type { SendDeps } from '../notifications/send.js';
 import { dailyFacts, weeklyFacts } from './facts.js';
 import { deliverBriefing, type BriefingResult } from './deliver.js';
 import { detectAlerts, withinCooldown } from './thresholds.js';
+import { adapt, isNotableDay, type Adaptation } from './learning.js';
 
 /**
  * The trigger layer — SPEC §11.1.
@@ -118,6 +119,14 @@ export async function briefBusiness(
 
   const sent: BriefingResult[] = [];
 
+  /**
+   * The Learning Layer's decision for this pass (agent/learning.ts) — read
+   * lazily, only when a morning or Monday briefing is actually about to go out,
+   * so the ticks in between cost nothing. Alerts never consult it.
+   */
+  let learned: Adaptation | null = null;
+  const learn = async () => (learned ??= await adapt(businessId, now));
+
   const shared = {
     businessId,
     businessName: business.name,
@@ -152,15 +161,25 @@ export async function briefBusiness(
      * walk-in booked onto a closed day is exactly the thing worth being told.
      */
     if (facts.appointments > 0 || facts.openHours > 0) {
-      sent.push(
-        await deliverBriefing(deps, {
-          ...shared,
-          kind: BRIEFING_KIND.DAILY,
-          dedupeKey: `daily:${today}`,
-          scheduledFor: dailyDue,
-          facts,
-        }),
-      );
+      const { cadence, detail } = await learn();
+
+      // Notable-only: a routine morning is not worth a notification to an
+      // owner who has stopped opening them. Not claimed, so a booking that
+      // turns notable before the window closes still gets its briefing.
+      if (cadence === 'notable' && !isNotableDay(facts)) {
+        sent.push({ sent: false, reason: 'quiet_day' });
+      } else {
+        sent.push(
+          await deliverBriefing(deps, {
+            ...shared,
+            kind: BRIEFING_KIND.DAILY,
+            dedupeKey: `daily:${today}`,
+            scheduledFor: dailyDue,
+            facts,
+            detail,
+          }),
+        );
+      }
     }
   }
 
@@ -186,6 +205,8 @@ export async function briefBusiness(
         dedupeKey: `weekly:${reported}`,
         scheduledFor: dailyDue,
         facts: await weeklyFacts(businessId, timezone, now),
+        // Always sent, whatever the frequency — only its length adapts.
+        detail: (await learn()).detail,
       }),
     );
   }

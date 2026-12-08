@@ -117,6 +117,31 @@ export async function buildReport(request: ReportRequest): Promise<AnalyticsRepo
 }
 
 /**
+ * Revenue per business-local month, `YYYY-MM` → minor units, for the profit
+ * view. The same series the report draws, so profit's revenue and the
+ * analytics page's revenue can never disagree about the same month.
+ */
+export async function monthlyRevenue(
+  businessId: string,
+  timezone: string,
+  fromMonth: string,
+  toMonth: string,
+): Promise<Map<string, number>> {
+  const from = `${fromMonth}-01`;
+  const to = DateTime.fromISO(`${toMonth}-01`).endOf('month').toISODate()!;
+  const match = {
+    businessId,
+    status: BOOKING_STATUS.COMPLETED,
+    startsAt: {
+      $gte: businessDayBounds(from, timezone).start,
+      $lt: businessDayBounds(to, timezone).end,
+    },
+  };
+  const series = await revenueSeries(match, timezone, 'month', from, to);
+  return new Map(series.map((point) => [point.period, point.revenueMinor]));
+}
+
+/**
  * SPEC §12.3 — the research question deposits exist to answer: do customers
  * who paid up front turn up more often?
  *

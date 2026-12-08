@@ -91,7 +91,7 @@ Review, Campaign, FunnelDay, Briefing, FlowRun.
 
 - **Loyalty**: points are only *derived* (`shared/types/me.ts`, spend ÷ rate) and displayed. There are no owner-configurable milestones and no automatic rewards (3.5 DoD not met).
 - **Multi-branch (3.7)**: an owner can hold multiple businesses. There is no true branch model (one business → many locations/staff).
-- **Agent learning layer (3.4)**: no engagement tracking or adaptive frequency found.
+- **Agent learning layer (3.4)**: done — engagement tracking + adaptive frequency/detail, see `docs/AGENT_LEARNING.md`.
 - **Phase 1.9 Uxelerate live acceptance**: code exists, but every evidence row in `docs/phase-1.9-acceptance.md` is still **Pending** (real registration, dedicated number, real booking, unlink→alert→recovery, queued reminder ack, restart without rescan).
 - Unverified per `FEATURES_ADDED.md`: interactive live WhatsApp booking conversations, physical-device push delivery, production load.
 - Hosted GitHub Actions run not confirmed (changes not pushed at the time).

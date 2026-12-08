@@ -64,6 +64,14 @@ export const NOTIFICATION_KIND = {
    * through a treatment. Still honours opt-out (checked by the job).
    */
   FOLLOW_UP: 'follow_up',
+
+  /**
+   * "You've earned a Free facial" (3.5) — once per reward per time it becomes
+   * affordable. Not marketing (no quiet period, no daily allowance: it is news
+   * about value the customer already earned), but it still honours STOP,
+   * checked by the loyalty pass before it claims, as follow-ups do.
+   */
+  LOYALTY_REWARD: 'loyalty_reward',
 } as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KIND)[keyof typeof NOTIFICATION_KIND];

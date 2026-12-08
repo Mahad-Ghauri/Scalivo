@@ -8,6 +8,7 @@ import '../api/models.dart';
 import '../format.dart';
 import '../state/auth_controller.dart';
 import '../theme.dart';
+import '../widgets/client_loyalty_card.dart';
 import '../widgets/client_tag.dart';
 import '../widgets/states.dart';
 
@@ -42,6 +43,9 @@ class ClientProfileScreen extends StatefulWidget {
 class _ClientProfileScreenState extends State<ClientProfileScreen> {
   late final ApiClient _api = context.read<AuthController>().api;
   late final String _businessId = context.read<AuthController>().business!.id;
+  late final bool _isOwner =
+      (context.read<AuthController>().me?.role ?? 'owner') == 'owner';
+  final _loyaltyCard = GlobalKey<ClientLoyaltyCardState>();
 
   final _notes = TextEditingController();
 
@@ -206,7 +210,13 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
 
     return RefreshIndicator(
       color: Sc.teal,
-      onRefresh: _load,
+      onRefresh: () async {
+        await Future.wait([
+          _load(),
+          if (_loyaltyCard.currentState != null)
+            _loyaltyCard.currentState!.reload(),
+        ]);
+      },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(22, 4, 22, 40),
@@ -240,6 +250,14 @@ class _ClientProfileScreenState extends State<ClientProfileScreen> {
           _counters(profile),
           const SizedBox(height: 22),
           _rhythm(profile),
+          const SizedBox(height: 24),
+          ClientLoyaltyCard(
+            key: _loyaltyCard,
+            api: _api,
+            businessId: _businessId,
+            clientId: widget.clientId,
+            canRedeem: _isOwner,
+          ),
           const SizedBox(height: 24),
           _notesCard(),
           const SizedBox(height: 26),

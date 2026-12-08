@@ -5,6 +5,7 @@ import {
   NO_SHOW_WINDOW_DAYS,
   type AlertFacts,
   type BriefingAction,
+  type BriefingDetailLevel,
   type BriefingFacts,
   type DailyFacts,
   type WeeklyFacts,
@@ -40,10 +41,50 @@ export interface Phrasing {
   actions: BriefingAction[];
 }
 
-export function template(facts: BriefingFacts, businessName: string, timezone: string): Phrasing {
-  if (facts.kind === BRIEFING_KIND.DAILY) return daily(facts, timezone);
-  if (facts.kind === BRIEFING_KIND.WEEKLY) return weekly(facts);
+/**
+ * `detail: 'short'` is the Learning Layer's lever (agent/learning.ts): the same
+ * facts, fewer of them — the headline figure and anything needing a decision.
+ * The headline and actions do not change, and alerts ignore it: an alert is
+ * already the shortest thing that says why it was sent.
+ */
+export function template(
+  facts: BriefingFacts,
+  businessName: string,
+  timezone: string,
+  detail: BriefingDetailLevel = 'full',
+): Phrasing {
+  if (facts.kind === BRIEFING_KIND.DAILY) {
+    const full = daily(facts, timezone);
+    return detail === 'short' ? { ...full, body: dailyShort(facts) } : full;
+  }
+  if (facts.kind === BRIEFING_KIND.WEEKLY) {
+    const full = weekly(facts);
+    return detail === 'short' ? { ...full, body: weeklyShort(facts) } : full;
+  }
   return alert(facts, businessName);
+}
+
+function dailyShort(facts: DailyFacts): string {
+  if (facts.appointments === 0) {
+    return facts.openHours > 0
+      ? `Nothing booked today, ${hours(facts.openHours)} free.`
+      : 'Nothing booked today.';
+  }
+  const lines = [
+    `${count(facts.appointments, 'appointment')}, worth ${formatPrice(facts.expectedRevenueMinor)}.`,
+  ];
+  if (facts.unconfirmed > 0) lines.push(`${facts.unconfirmed} not confirmed yet.`);
+  if (facts.firstTimers > 0) lines.push(`${facts.firstTimers} new.`);
+  return lines.join(' ');
+}
+
+function weeklyShort(facts: WeeklyFacts): string {
+  const lines = [
+    `${count(facts.completed, 'appointment')} completed, ${formatPrice(facts.revenueMinor)} earned.`,
+  ];
+  // Only a real comparison: the "nothing to compare" sentence is the first to go.
+  if (facts.previousRevenueMinor > 0) lines.push(comparison(facts.revenueMinor, facts.previousRevenueMinor));
+  return lines.join(' ');
 }
 
 function daily(facts: DailyFacts, timezone: string): Phrasing {

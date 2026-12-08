@@ -9,6 +9,7 @@ import '../format.dart';
 import '../state/auth_controller.dart';
 import '../theme.dart';
 import '../widgets/owner_report_widgets.dart';
+import '../widgets/profit_card.dart';
 
 class AnalyticsScreen extends StatefulWidget {
   const AnalyticsScreen({super.key});
@@ -195,6 +196,14 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             ],
           ),
         ],
+        // Always mounted: it has its own month, independent of the period
+        // chips, and reloading it on every chip tap would be wasted requests.
+        ProfitCard(
+          key: const ValueKey('profit-card'),
+          api: context.read<AuthController>().api,
+          businessId: context.read<AuthController>().business!.id,
+          timezone: context.read<AuthController>().business!.timezone,
+        ),
       ],
     );
   }

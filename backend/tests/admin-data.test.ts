@@ -142,7 +142,7 @@ describe.skipIf(!ready)('admin: customers and images', () => {
     it('moves everything to the kept customer and recomputes their profile', async () => {
       const res = await merge({ keepClientId: keepId, mergeClientId: dupeId });
       expect(res.status).toBe(200);
-      expect(res.json.moved).toEqual({ bookings: 2, reviews: 1, holders: 1, notifications: 1, flowRuns: 0 });
+      expect(res.json.moved).toEqual({ bookings: 2, reviews: 1, holders: 1, notifications: 1, flowRuns: 0, loyaltyRedemptions: 0 });
 
       expect(await Booking.countDocuments({ businessId, clientId: keepId })).toBe(3);
       expect(await Booking.countDocuments({ businessId, clientId: dupeId })).toBe(0);

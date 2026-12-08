@@ -15,6 +15,7 @@ import '../audit_screen.dart';
 import '../photos_screen.dart';
 import '../business_profile_screen.dart';
 import '../plan_screen.dart';
+import '../google_calendar_screen.dart';
 import '../../widgets/nav_row.dart';
 import '../../widgets/states.dart';
 import '../../notifications/device_notifications_card.dart';
@@ -151,6 +152,14 @@ class _SettingsTabState extends State<SettingsTab> {
               detail: 'Everything that happened, who did it, and a PDF',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const AuditScreen()),
+              ),
+            ),
+            NavRow(
+              icon: Icons.event_available_outlined,
+              label: 'Google Calendar',
+              detail: 'Two-way sync with each person’s Google calendar',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const GoogleCalendarScreen()),
               ),
             ),
           ]),

@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../theme.dart';
 import '../../widgets/nav_row.dart';
 import '../analytics_screen.dart';
+import '../expenses_screen.dart';
 import '../briefings_screen.dart';
 import '../campaign_screen.dart';
 import '../grow_screen.dart';
+import '../loyalty_screen.dart';
 import '../reviews_screen.dart';
 
 /// Everything about winning and keeping customers, and seeing how it is going.
@@ -45,6 +47,12 @@ class GrowTab extends StatelessWidget {
             onTap: () => open(const CampaignScreen()),
           ),
           NavRow(
+            icon: Icons.card_giftcard_outlined,
+            label: 'Loyalty rewards',
+            detail: 'Points on every visit, and rewards to spend them on',
+            onTap: () => open(const LoyaltyScreen()),
+          ),
+          NavRow(
             icon: Icons.star_outline_rounded,
             label: 'Reviews',
             detail: 'What customers said, and private alerts',
@@ -58,6 +66,12 @@ class GrowTab extends StatelessWidget {
             label: 'Analytics',
             detail: 'Revenue, appointments and trends',
             onTap: () => open(const AnalyticsScreen()),
+          ),
+          NavRow(
+            icon: Icons.receipt_long_outlined,
+            label: 'Expenses',
+            detail: 'Rent, salaries and bills, and your real profit',
+            onTap: () => open(const ExpensesScreen()),
           ),
           NavRow(
             icon: Icons.notifications_active_outlined,

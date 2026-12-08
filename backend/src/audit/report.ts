@@ -86,6 +86,7 @@ const KIND_LABEL: Record<string, string> = {
   rebook_nudge: 'Win-back message',
   campaign: 'Broadcast message',
   follow_up: 'Follow-up message',
+  loyalty_reward: 'Loyalty reward message',
 };
 const DELIVERY_LABEL: Record<string, [string, AuditEvent['tone']]> = {
   [DELIVERY_STATUS.QUEUED]: ['waiting to send', 'warning'],

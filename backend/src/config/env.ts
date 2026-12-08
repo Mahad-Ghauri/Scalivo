@@ -139,7 +139,26 @@ const schema = z.object({
   STORAGE_ACCESS_KEY_ID: z.string().min(1).optional(),
   STORAGE_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   STORAGE_PUBLIC_URL: z.string().url().optional(),
+
+  /**
+   * Google Calendar two-way sync (google/). All three or none: unset, the
+   * connect routes answer 503 and the sync job does nothing. The redirect URI is
+   * this API's /public/google-calendar/callback, exactly as registered on the
+   * OAuth client in Google Cloud Console.
+   */
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  GOOGLE_REDIRECT_URI: z.string().url().optional(),
 }).superRefine((value, ctx) => {
+  const google = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI'] as const;
+  const googleSet = google.filter((k) => value[k]);
+  if (googleSet.length > 0 && googleSet.length < google.length) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['GOOGLE_CLIENT_ID'],
+      message: `Google Calendar sync is half-configured; missing ${google.filter((k) => !value[k]).join(', ')}`,
+    });
+  }
   const storage = [
     'STORAGE_ENDPOINT',
     'STORAGE_REGION',

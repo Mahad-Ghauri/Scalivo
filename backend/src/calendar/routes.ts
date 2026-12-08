@@ -413,6 +413,11 @@ export function createCalendarRouter(redis: Redis, provider: MessagingProvider):
       res.status(404).json({ error: 'not found' });
       return;
     }
+    // Mirrored from Google Calendar: deleting it here would only last until the next sync.
+    if (await BlockedTime.exists({ _id: blockId, businessId: param(req, 'businessId'), source: 'google' })) {
+      res.status(409).json({ error: 'This time comes from Google Calendar. Change or delete it there.' });
+      return;
+    }
 
     const deleted = await configureBooking(param(req, 'businessId'), async (session) =>
       BlockedTime.deleteOne(

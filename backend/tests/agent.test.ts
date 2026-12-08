@@ -14,6 +14,7 @@ import {
   type DailyFacts,
   type WeeklyFacts,
 } from '@scalivo/shared';
+import { AgentProfile } from '../src/models/AgentProfile.js';
 import { Booking } from '../src/models/Booking.js';
 import { Briefing } from '../src/models/Briefing.js';
 import { Business } from '../src/models/Business.js';
@@ -243,6 +244,8 @@ describe.skipIf(!infraUp)('agent', () => {
     await Promise.all([
       Booking.deleteMany({ businessId }),
       Briefing.deleteMany({ businessId }),
+      // The Learning Layer's state, so a mode learned in one run cannot leak into the next.
+      AgentProfile.deleteMany({ businessId }),
       Campaign.deleteMany({ businessId }),
       ClientProfile.deleteMany({ businessId }),
       Service.deleteMany({ businessId }),

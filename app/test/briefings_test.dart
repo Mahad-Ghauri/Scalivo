@@ -19,23 +19,67 @@ import 'package:scalivo_owner/state/auth_controller.dart';
 import 'package:scalivo_owner/theme.dart';
 
 const briefingId = '65a000000000000000000001';
-Map<String, dynamic> briefing({bool read = false}) => {
+Map<String, dynamic> briefing({
+  bool read = false,
+  String body = 'One appointment today, worth Rs 1,500.',
+  String? fullBody,
+  String scheduledFor = '2026-10-10T02:00:00Z',
+  List<Map<String, dynamic>> actions = const [],
+}) => {
   'id': briefingId,
   'kind': 'daily',
   'headline': 'Your morning summary',
-  'body': 'One appointment today, worth Rs 1,500.',
-  'scheduledFor': '2026-10-10T02:00:00Z',
+  'body': body,
+  'fullBody': fullBody,
+  'scheduledFor': scheduledFor,
   'phrasedBy': 'template',
   'readAt': read ? '2026-10-10T03:00:00Z' : null,
-  'actions': <Map<String, dynamic>>[],
+  'actions': actions,
 };
+
+/// What the Learning Layer reports; see backend agent/learning.ts.
+Map<String, dynamic> learning({
+  String cadence = 'daily',
+  String detail = 'full',
+  String? notice,
+  int sent = 0,
+  int opened = 0,
+  int fromPush = 0,
+}) => {
+  'cadence': cadence,
+  'detail': detail,
+  'engagement': {
+    'days': 30,
+    'sent': sent,
+    'opened': opened,
+    'openRate': sent == 0 ? null : opened / sent,
+    'fromPush': fromPush,
+    'medianMinutesToOpen': null,
+    'expanded': 0,
+    'acted': 0,
+  },
+  'lastChange': null,
+  'notice': notice,
+};
+
 Map<String, dynamic> feed({
   bool read = false,
   bool enabled = true,
   int hour = 7,
+  String frequency = 'auto',
+  String detail = 'auto',
+  Map<String, dynamic>? learningJson,
+  Map<String, dynamic>? briefingJson,
 }) => {
-  'settings': {'enabled': enabled, 'hour': hour, 'whatsappTo': null},
-  'briefings': [briefing(read: read)],
+  'settings': {
+    'enabled': enabled,
+    'hour': hour,
+    'whatsappTo': null,
+    'frequency': frequency,
+    'detail': detail,
+    'learning': ?learningJson,
+  },
+  'briefings': [briefingJson ?? briefing(read: read)],
   'unread': read ? 0 : 1,
 };
 const fixtureMe = Me(
@@ -55,8 +99,13 @@ const fixtureMe = Me(
 class BriefingApi extends ApiClient {
   bool read = false, enabled = true, fail = false, empty = false;
   int hour = 7, reads = 0, loads = 0;
+  String frequency = 'auto', detail = 'auto';
+  Map<String, dynamic>? learningJson;
+  Map<String, dynamic> Function()? briefingJson;
   Completer<void>? receipt;
   final settingsWrites = <Map<String, Object>>[];
+  final readVias = <String>[];
+  final engagements = <String>[];
   // The plan screen opened by a renewal push. Failing keeps the test offline;
   // the screen's own tests cover what it shows.
   @override
@@ -69,14 +118,27 @@ class BriefingApi extends ApiClient {
     if (fail) {
       throw const ApiException(ApiErrorKind.network, 'No internet connection');
     }
-    final json = feed(read: read, enabled: enabled, hour: hour);
+    final json = feed(
+      read: read,
+      enabled: enabled,
+      hour: hour,
+      frequency: frequency,
+      detail: detail,
+      learningJson: learningJson,
+      briefingJson: briefingJson?.call(),
+    );
     if (empty) json['briefings'] = [];
     return BriefingFeed.fromJson(json);
   }
 
   @override
-  Future<void> markBriefingRead(String businessId, String id) async {
+  Future<void> markBriefingRead(
+    String businessId,
+    String id, {
+    String via = 'list',
+  }) async {
     reads++;
+    readVias.add(via);
     if (receipt != null) await receipt!.future;
     if (fail) {
       throw const ApiException(ApiErrorKind.network, 'No internet connection');
@@ -85,17 +147,36 @@ class BriefingApi extends ApiClient {
   }
 
   @override
+  Future<void> recordBriefingEngagement(
+    String businessId,
+    String id,
+    String event,
+  ) async {
+    engagements.add(event);
+    read = true;
+  }
+
+  @override
   Future<AgentSettings> updateAgentSettings(
     String businessId, {
     bool? enabled,
     int? hour,
+    String? frequency,
+    String? detail,
   }) async {
-    settingsWrites.add({'enabled': ?enabled, 'hour': ?hour});
+    settingsWrites.add({
+      'enabled': ?enabled,
+      'hour': ?hour,
+      'frequency': ?frequency,
+      'detail': ?detail,
+    });
     if (fail) {
       throw const ApiException(ApiErrorKind.network, 'No internet connection');
     }
     if (enabled != null) this.enabled = enabled;
     if (hour != null) this.hour = hour;
+    if (frequency != null) this.frequency = frequency;
+    if (detail != null) this.detail = detail;
     return AgentSettings.fromJson({'enabled': this.enabled, 'hour': this.hour});
   }
 
@@ -178,6 +259,14 @@ void main() {
       '/qr?businessId=business-2',
     );
     expect(PushService.notificationRoute({'route': '/plan'}), '/plan');
+    expect(
+      PushService.notificationRoute({'route': '/briefings', 'briefingId': briefingId}),
+      '/briefings?briefingId=$briefingId',
+    );
+    expect(
+      PushService.notificationRoute({'route': '/briefings', 'briefingId': '../x'}),
+      isNull,
+    );
     for (final data in <Map<String, dynamic>>[
       {'route': 'https://example.test'},
       {'route': '/briefings', 'businessId': '../foreign'},
@@ -196,13 +285,18 @@ void main() {
   tearDown(() {
     auth.dispose();
   });
-  Future<void> mount(WidgetTester tester, {bool large = false}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    bool large = false,
+    bool fromPush = false,
+    String? pushBriefingId,
+  }) async {
     await tester.pumpWidget(
       ChangeNotifierProvider<AuthController>.value(
         value: auth,
         child: MaterialApp(
           theme: buildScalivoTheme(),
-          home: const BriefingsScreen(),
+          home: BriefingsScreen(fromPush: fromPush, pushBriefingId: pushBriefingId),
           builder: large
               ? (context, child) => MediaQuery(
                   data: MediaQuery.of(context)
@@ -216,10 +310,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> reveal(WidgetTester tester, Finder finder) async {
+  Future<void> reveal(WidgetTester tester, Finder finder, {bool up = false}) async {
     await tester.scrollUntilVisible(
       finder,
-      250,
+      up ? -250 : 250,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.ensureVisible(finder);
@@ -349,7 +443,8 @@ void main() {
       expect(api.read, false);
       expect(find.text('Unread'), findsOneWidget);
       api.fail = false;
-      await reveal(tester, find.text('Try again'));
+      // The error sits at the top of the page, above the settings.
+      await reveal(tester, find.text('Try again'), up: true);
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.text('No internet connection'), findsNothing);
@@ -482,4 +577,182 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  /* ------------------------------------------- the Learning Layer (3.4) */
+
+  test('learning settings and engagement are sent and validated', () async {
+    final requests = <http.Request>[];
+    final client = ApiClient(
+      client: MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode(
+            request.method == 'PATCH'
+                ? feed(learningJson: learning())['settings']
+                : {'readAt': '2026-10-10T03:00:00Z'},
+          ),
+          200,
+        );
+      }),
+    )..token = 'test-token';
+    await client.markBriefingRead('business', briefingId, via: 'push');
+    await client.recordBriefingEngagement('business', briefingId, 'expanded');
+    final saved = await client.updateAgentSettings(
+      'business',
+      frequency: 'notable',
+      detail: 'short',
+    );
+    expect(jsonDecode(requests[0].body), {'via': 'push'});
+    expect(requests[1].url.path, endsWith('/agent/briefings/$briefingId/engagement'));
+    expect(jsonDecode(requests[1].body), {'event': 'expanded'});
+    expect(jsonDecode(requests[2].body), {'frequency': 'notable', 'detail': 'short'});
+    expect(saved.learning?.cadence, 'daily');
+    for (final call in [
+      () => client.updateAgentSettings('business', frequency: 'hourly'),
+      () => client.updateAgentSettings('business', detail: 'medium'),
+      () => client.markBriefingRead('business', briefingId, via: 'email'),
+      () => client.recordBriefingEngagement('business', briefingId, 'liked'),
+    ]) {
+      expect(call, throwsA(isA<ApiException>()));
+    }
+    expect(requests, hasLength(3));
+  });
+
+  test('a malformed learning report is rejected, an absent one is tolerated', () {
+    expect(AgentSettings.fromJson({'enabled': true, 'hour': 7}).frequency, 'auto');
+    expect(
+      () => AgentSettings.fromJson({
+        ...feed()['settings'] as Map<String, dynamic>,
+        'learning': learning(cadence: 'hourly'),
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => AgentSettings.fromJson({
+        ...feed()['settings'] as Map<String, dynamic>,
+        'frequency': 'sometimes',
+      }),
+      throwsFormatException,
+    );
+  });
+
+  testWidgets('owner can pin how often and how much', (tester) async {
+    await mount(tester);
+    await tester.tap(find.text('Automatic (learns from what you open)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Every day').last);
+    await tester.pumpAndSettle();
+    expect(api.settingsWrites.last, {'frequency': 'daily'});
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Short').last);
+    await tester.pumpAndSettle();
+    expect(api.settingsWrites.last, {'detail': 'short'});
+  });
+
+  testWidgets('says what it learned and links to the settings', (tester) async {
+    api.learningJson = learning(
+      cadence: 'notable',
+      notice: '12 of your last 14 morning summaries went unopened, so they now come only on days with something to act on.',
+      sent: 14,
+      opened: 2,
+      fromPush: 1,
+    );
+    await mount(tester);
+    final notice = find.textContaining('12 of your last 14');
+    await reveal(tester, notice);
+    expect(notice, findsOneWidget);
+    expect(
+      find.textContaining('you opened 2 of 14, 1 from notifications'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('only mornings with something to act on'), findsOneWidget);
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    expect(find.text('Summaries on your phone'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a long briefing is folded; Show more reveals it and is recorded', (
+    tester,
+  ) async {
+    final long = 'Five appointments today. ${'Plenty to say. ' * 20}The end.';
+    api.briefingJson = () => briefing(body: long);
+    await mount(tester);
+    expect(find.text(long), findsNothing);
+    final more = find.text('Show more');
+    await reveal(tester, more);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text(long), findsOneWidget);
+    expect(find.text('Show more'), findsNothing);
+    expect(api.engagements, ['expanded']);
+  });
+
+  testWidgets('a short briefing keeps the full text behind Show more', (tester) async {
+    api.briefingJson = () => briefing(
+      body: '2 appointments, worth Rs 3,000.',
+      fullBody: '2 appointments today, worth Rs 3,000. First at 10:00 AM.',
+    );
+    await mount(tester);
+    expect(find.text('2 appointments, worth Rs 3,000.'), findsOneWidget);
+    await reveal(tester, find.text('Show more'));
+    await tester.tap(find.text('Show more'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('First at 10:00 AM'), findsOneWidget);
+  });
+
+  testWidgets('following a link is recorded as acting on it', (tester) async {
+    api.briefingJson = () => briefing(
+      actions: [
+        {'label': 'See the numbers', 'href': '/analytics'},
+      ],
+    );
+    await mount(tester);
+    final link = find.text('See the numbers');
+    await reveal(tester, link);
+    await tester.tap(link);
+    await tester.pump();
+    expect(api.engagements, ['acted']);
+  });
+
+  testWidgets('opened from a notification: the recent briefing is read via push, once', (
+    tester,
+  ) async {
+    final recent = DateTime.now()
+        .subtract(const Duration(hours: 1))
+        .toUtc()
+        .toIso8601String();
+    api.briefingJson = () => briefing(read: api.read, scheduledFor: recent);
+    await mount(tester, fromPush: true);
+    expect(api.readVias, ['push']);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(api.readVias, ['push']);
+  });
+
+  testWidgets('an old briefing is not credited to the notification', (tester) async {
+    await mount(tester, fromPush: true);
+    expect(api.reads, 0);
+  });
+
+  testWidgets('opening from the list never claims a push', (tester) async {
+    final recent = DateTime.now().toUtc().toIso8601String();
+    api.briefingJson = () => briefing(scheduledFor: recent);
+    await mount(tester);
+    expect(api.reads, 0);
+  });
+
+  testWidgets('a push naming its briefing credits exactly that one, however old', (tester) async {
+    await mount(tester, fromPush: true, pushBriefingId: briefingId);
+    expect(api.readVias, ['push']);
+  });
+
+  testWidgets('a push naming another briefing credits nothing', (tester) async {
+    final recent = DateTime.now().toUtc().toIso8601String();
+    api.briefingJson = () => briefing(scheduledFor: recent);
+    await mount(tester, fromPush: true, pushBriefingId: '65a0000000000000000000ff');
+    expect(api.reads, 0);
+  });
 }

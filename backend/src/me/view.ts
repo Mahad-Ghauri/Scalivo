@@ -7,12 +7,14 @@ import {
   type MePendingReview,
   type MeUsual,
   type MeView,
+  loyaltyBalance,
   loyaltyPoints,
 } from '@scalivo/shared';
 import { Booking } from '../models/Booking.js';
 import { Business } from '../models/Business.js';
 import { Client } from '../models/Client.js';
 import { ClientProfile } from '../models/ClientProfile.js';
+import { LoyaltyReward } from '../models/LoyaltyReward.js';
 import { Review } from '../models/Review.js';
 import { Service } from '../models/Service.js';
 import { Staff } from '../models/Staff.js';
@@ -65,10 +67,10 @@ const owesDeposit = (status: string | null | undefined): boolean =>
 
 export async function meView(businessId: string, clientId: string): Promise<MeView | null> {
   const [business, client, profile] = await Promise.all([
-    Business.findById(businessId).select('name slug timezone'),
+    Business.findById(businessId).select('name slug timezone loyalty'),
     Client.findById(clientId).select('displayName'),
     ClientProfile.findOne({ businessId, clientId }).select(
-      'totalVisits lifetimeSpendMinor firstVisitAt serviceCounts staffCounts',
+      'totalVisits lifetimeSpendMinor firstVisitAt serviceCounts staffCounts loyaltyRedeemedPoints',
     ),
   ]);
 
@@ -132,13 +134,42 @@ export async function meView(businessId: string, clientId: string): Promise<MeVi
     upcoming: upcomingDocs.map(toAppointment),
     past: pastDocs.map(toAppointment),
     loyalty: {
-      points: loyaltyPoints(profile.lifetimeSpendMinor),
+      ...(await loyaltyFor(
+        businessId,
+        loyaltyPoints(profile.lifetimeSpendMinor, business.loyalty?.pointsPer100 ?? 1),
+        profile.loyaltyRedeemedPoints ?? 0,
+        business.loyalty?.pointsPer100 ?? 1,
+      )),
       visits: profile.totalVisits,
       lifetimeSpendMinor: profile.lifetimeSpendMinor,
       memberSince: profile.firstVisitAt?.toISOString() ?? null,
     },
     usual: await usualFor(businessId, profile.serviceCounts, profile.staffCounts),
     pendingReview: await pendingReviewFor(businessId, clientId),
+  };
+}
+
+/**
+ * Balance and the rewards on offer (3.5). Active rewards only, and with no ids:
+ * the page shows what is on offer and how far away it is, and redemption
+ * happens at the counter, never from a link.
+ */
+async function loyaltyFor(
+  businessId: string,
+  earned: number,
+  redeemed: number,
+  pointsPer100: number,
+): Promise<Pick<MeView['loyalty'], 'points' | 'pointsPer100' | 'rewards' | 'nextReward'>> {
+  const points = loyaltyBalance(earned, redeemed);
+  const rewards = (
+    await LoyaltyReward.find({ businessId, active: true }).sort({ pointsCost: 1, _id: 1 }).limit(50).lean()
+  ).map((r) => ({ name: r.name, pointsCost: r.pointsCost, description: r.description ?? null }));
+  const next = rewards.find((r) => r.pointsCost > points);
+  return {
+    points,
+    pointsPer100,
+    rewards,
+    nextReward: next ? { ...next, pointsToGo: next.pointsCost - points } : null,
   };
 }
 

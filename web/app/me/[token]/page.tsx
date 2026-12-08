@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
   BOOKING_STATUS,
-  LOYALTY_MINOR_PER_POINT,
   type MeAppointment,
   type MeView,
 } from '@scalivo/shared';
@@ -216,12 +215,15 @@ function DepositNudge({ appointment }: { appointment: MeAppointment }) {
 }
 
 /**
- * Standing history. Points are derived from completed spend rather than kept in
- * a ledger (see shared/types/me.ts), so this panel can never disagree with the
- * visits listed below it.
+ * Standing history and rewards. Earned points are derived from completed spend
+ * (see shared/types/me.ts), so this panel can never disagree with the visits
+ * listed below it; the balance is earned minus what was redeemed at the counter.
  */
 function Loyalty({ me }: { me: MeView }) {
-  if (me.loyalty.visits === 0) return null;
+  const { loyalty } = me;
+  if (loyalty.visits === 0 && loyalty.rewards.length === 0) return null;
+  const next = loyalty.nextReward;
+  const progress = next ? Math.min(100, Math.round((loyalty.points / next.pointsCost) * 100)) : 100;
 
   return (
     <section className="mt-10 rounded-2xl border border-line p-6">
@@ -231,22 +233,65 @@ function Loyalty({ me }: { me: MeView }) {
             Your points
           </p>
           <p className="mt-1 text-[32px] font-bold leading-none tracking-[-0.02em] text-brand">
-            {me.loyalty.points.toLocaleString('en-PK')}
+            {loyalty.points.toLocaleString('en-PK')}
           </p>
         </div>
         <p className="text-right text-[14px] text-muted">
-          {me.loyalty.visits} {me.loyalty.visits === 1 ? 'visit' : 'visits'}
-          {me.loyalty.memberSince && (
+          {loyalty.visits} {loyalty.visits === 1 ? 'visit' : 'visits'}
+          {loyalty.memberSince && (
             <>
               <br />
-              since {formatDay(me.loyalty.memberSince, me.timezone)}
+              since {formatDay(loyalty.memberSince, me.timezone)}
             </>
           )}
         </p>
       </div>
+
+      {next && (
+        <div className="mt-5">
+          <p className="text-[14px] text-ink">
+            <span className="font-semibold">{next.pointsToGo.toLocaleString('en-PK')} points</span> to go
+            for {next.name}
+          </p>
+          <div
+            className="mt-2 h-2 overflow-hidden rounded-full bg-surface"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={next.pointsCost}
+            aria-valuenow={loyalty.points}
+            aria-label={`Progress to ${next.name}`}
+          >
+            <div className="h-full rounded-full bg-brand" style={{ width: `${progress}%` }} />
+          </div>
+        </div>
+      )}
+
+      {loyalty.rewards.length > 0 && (
+        <ul className="mt-5 divide-y divide-line border-t border-line">
+          {loyalty.rewards.map((reward) => {
+            const earned = reward.pointsCost <= loyalty.points;
+            return (
+              <li key={`${reward.name}-${reward.pointsCost}`} className="flex items-start justify-between gap-4 py-3">
+                <div className="min-w-0">
+                  <p className={`text-[15px] font-medium ${earned ? 'text-ink' : 'text-muted'}`}>{reward.name}</p>
+                  {reward.description && <p className="text-[13px] text-muted">{reward.description}</p>}
+                </div>
+                <p className="shrink-0 text-right text-[14px]">
+                  {earned ? (
+                    <span className="font-semibold text-open">Yours — ask at your visit</span>
+                  ) : (
+                    <span className="text-muted">{reward.pointsCost.toLocaleString('en-PK')} pts</span>
+                  )}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       <p className="mt-4 text-[14px] text-muted">
-        You earn a point for every {formatPrice(LOYALTY_MINOR_PER_POINT)} you spend at{' '}
-        {me.businessName}.
+        You earn {loyalty.pointsPer100 === 1 ? 'a point' : `${loyalty.pointsPer100} points`} for every{' '}
+        {formatPrice(10_000)} you spend at {me.businessName}.
       </p>
     </section>
   );

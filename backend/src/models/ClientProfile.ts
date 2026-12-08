@@ -48,6 +48,14 @@ const clientProfileSchema = new Schema(
     serviceCounts: { type: Map, of: Number, default: () => new Map<string, number>() },
     staffCounts: { type: Map, of: Number, default: () => new Map<string, number>() },
 
+    /**
+     * Loyalty points spent on rewards (3.5). NOT a cache: earned points derive
+     * from `lifetimeSpendMinor`, but redemptions exist nowhere else in summary,
+     * so recompute() leaves this alone. It moves only together with a
+     * LoyaltyRedemption row, in one transaction (loyalty/service.ts).
+     */
+    loyaltyRedeemedPoints: { type: Number, default: 0 },
+
     /** The one manual field in the whole CRM. */
     notes: { type: String, default: '' },
 

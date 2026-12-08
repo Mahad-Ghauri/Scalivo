@@ -17,22 +17,34 @@
 import type { BookingStatus } from '../constants/booking-status.js';
 
 /**
- * Completed spend, in minor units, per loyalty point. Rs 100 = 1 point.
+ * Completed spend, in minor units, per loyalty point at the default rate.
+ * Rs 100 = 1 point.
  *
- * A platform-wide rate rather than a per-business setting, which is milestone
- * 3.5's job. The rate matters less than the property it buys: the balance is a
- * pure function of `lifetimeSpendMinor`, so there is no accrual ledger to drift
- * out of step with the bookings, and recompute() cannot lose somebody's points.
- * When 3.5 makes the rate configurable it replaces this constant and every
- * historical balance re-derives itself correctly.
+ * The rate is a per-business setting now (`Business.loyalty.pointsPer100`,
+ * milestone 3.5), but the property it was chosen for stays: points EARNED are a
+ * pure function of `lifetimeSpendMinor` and the rate, so there is no accrual
+ * ledger to drift out of step with the bookings, and recompute() cannot lose
+ * somebody's points. Changing the rate re-derives every balance.
+ *
+ * Only redemptions are recorded (see types/loyalty.ts): the balance is
+ * `earned − redeemed`.
  *
  * Deliberately coarse. One point per rupee on an Rs 8,000 treatment reads as a
  * number nobody can hold in their head; eighty reads as a balance.
  */
 export const LOYALTY_MINOR_PER_POINT = 10_000;
 
-export const loyaltyPoints = (spendMinor: number): number =>
-  Math.max(0, Math.floor(spendMinor / LOYALTY_MINOR_PER_POINT));
+/** Points earned from completed spend, at `pointsPer100` points per Rs 100. */
+export const loyaltyPoints = (spendMinor: number, pointsPer100 = 1): number =>
+  Math.max(0, Math.floor((spendMinor * pointsPer100) / LOYALTY_MINOR_PER_POINT));
+
+/**
+ * What can still be spent. Never negative: lowering the rate can leave somebody
+ * having redeemed more than they would now have earned, and that is the
+ * business's choice to absorb, not a debt the customer owes.
+ */
+export const loyaltyBalance = (earned: number, redeemed: number): number =>
+  Math.max(0, earned - redeemed);
 
 /**
  * One appointment as its own customer sees it.
@@ -61,11 +73,25 @@ export interface MeAppointment {
  * customer who asks.
  */
 export interface MeLoyalty {
+  /** Spendable balance: earned minus redeemed. */
   points: number;
+  /** The business's rate — what one Rs 100 of completed spend earns. */
+  pointsPer100: number;
+  /** The rewards the owner offers, cheapest first. Empty when there are none. */
+  rewards: MeReward[];
+  /** The cheapest reward they cannot afford yet, or null. */
+  nextReward: (MeReward & { pointsToGo: number }) | null;
   visits: number;
   lifetimeSpendMinor: number;
   /** First completed visit, imported history included. Null before the first one. */
   memberSince: string | null;
+}
+
+/** A reward as a customer sees it: no ids, nothing they could address. */
+export interface MeReward {
+  name: string;
+  pointsCost: number;
+  description: string | null;
 }
 
 /**

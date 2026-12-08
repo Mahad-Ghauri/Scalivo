@@ -1,0 +1,337 @@
+# Scalivo production stack: one VM, everything in Docker, Caddy in front.
+#
+#   cd deploy
+#   docker compose -f docker-compose.prod.yml up -d
+#
+# Compose reads deploy/.env for every ${VAR} below (copy .env.example; see
+# docs/DEPLOYMENT.md). Sized for an Oracle Cloud Always Free Ampere A1 VM
+# (4 OCPU / 24 GB, arm64), and fits any 4 GB+ VPS if you lower the limits.
+#
+# Exposure: ONLY caddy publishes ports to the internet (80/443). OpenWA's API is
+# bound to the VM's loopback for an SSH tunnel and nothing else. Mongo, Redis
+# and Postgres publish nothing at all.
+#
+# SINGLE INSTANCE ONLY. Every background job in the backend (reminders,
+# reconcile, retention, the agent) assumes exactly one replica, and so does
+# OpenWA with AUTO_START_SESSIONS. Never `--scale backend=2`.
+
+name: scalivo
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '20m'
+    max-file: '5'
+
+x-defaults: &app-defaults
+  restart: unless-stopped
+  logging: *logging
+  security_opt:
+    - 'no-new-privileges:true'
+
+networks:
+  # Caddy and the three apps.
+  edge:
+  # Databases: only the backend joins this.
+  data:
+    internal: true
+  # OpenWA and the backend. Not `internal`: OpenWA must reach WhatsApp.
+  wa:
+
+volumes:
+  mongo-data:
+  mongo-config:
+  redis-data:
+  postgres-data:
+  openwa-data:
+  caddy-data:
+  caddy-config:
+
+services:
+  # ── databases ───────────────────────────────────────────────────────────────
+
+  # Single-node REPLICA SET with auth. The replica set is not optional: booking
+  # writes are transactions, which standalone mongod refuses. Auth on a replica
+  # set requires a keyfile (scripts/init-secrets.sh creates it, owned by uid 999).
+  mongo:
+    <<: *app-defaults
+    image: mongo:7
+    command:
+      - --replSet
+      - rs0
+      - --bind_ip_all
+      - --keyFile
+      - /etc/mongo/keyfile
+      - --wiredTigerCacheSizeGB
+      - '1.5'
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in deploy/.env}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?set MONGO_APP_PASSWORD in deploy/.env}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      - ./secrets/mongo-keyfile:/etc/mongo/keyfile:ro
+      - ./mongo-init:/docker-entrypoint-initdb.d:ro
+    networks: [data]
+    healthcheck:
+      # Initiates the replica set on first boot (host `mongo:27017`, the name the
+      # backend resolves), then just reports that a primary exists.
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet -u root -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "
+          try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }
+          " | grep -q 1
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+    mem_limit: 3g
+    cpus: 1.0
+
+  redis:
+    <<: *app-defaults
+    image: redis:7-alpine
+    command:
+      - sh
+      - -c
+      # noeviction: the backend keeps queues, locks and dedupe keys here;
+      # silently evicting any of them loses messages.
+      - >-
+        exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --appendfsync everysec
+        --maxmemory 512mb --maxmemory-policy noeviction
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in deploy/.env}
+    volumes:
+      - redis-data:/data
+    networks: [data]
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    mem_limit: 768m
+    cpus: 0.5
+
+  # Payments ledger and audit trail.
+  postgres:
+    <<: *app-defaults
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: scalivo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: scalivo
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U scalivo -d scalivo']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    mem_limit: 1g
+    cpus: 0.5
+
+  # ── WhatsApp gateway ────────────────────────────────────────────────────────
+
+  # OpenWA, pinned. The GHCR image is multi-arch (amd64 + arm64). Its tag has no
+  # `v` prefix. Hardening copied from upstream's compose; the docker-socket proxy
+  # is deliberately absent (no built-in datastore orchestration).
+  openwa:
+    <<: *app-defaults
+    image: ghcr.io/rmyndharis/openwa:${OPENWA_IMAGE_TAG:-0.14.6}
+    stop_grace_period: 45s
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    read_only: true
+    tmpfs:
+      - /tmp
+    pids_limit: 2048
+    environment:
+      NODE_ENV: production
+      HOME: /tmp
+      XDG_CONFIG_HOME: /tmp/.config
+      XDG_CACHE_HOME: /tmp/.cache
+      PORT: '2785'
+      LOG_LEVEL: info
+      # Stable identity across container recreation (session leases).
+      NODE_ID: scalivo-openwa-1
+      # Restart linked sessions after a reboot. Safe ONLY with one instance.
+      AUTO_START_SESSIONS: 'true'
+      RESOLVE_LID_TO_PHONE: 'true'
+      # Keep SSRF protection ON and allowlist exactly one host: the backend.
+      WEBHOOK_SSRF_PROTECT: 'true'
+      SSRF_ALLOWED_HOSTS: backend
+      WEBHOOK_SHUTDOWN_DRAIN_MS: '10000'
+      # Dashboard is only reachable over an SSH tunnel (plain http).
+      CSP_UPGRADE_INSECURE_REQUESTS: 'false'
+      DOCKER_HOST: ''
+      PLUGINS_DIR: /app/data/plugins
+    volumes:
+      - openwa-data:/app/data
+    networks: [wa]
+    ports:
+      # LOOPBACK ONLY: reach the dashboard with
+      #   ssh -L 2785:127.0.0.1:2785 ubuntu@<vm>
+      # Never change this to 0.0.0.0: the API key travels in a header over http.
+      - '127.0.0.1:2785:2785'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://localhost:2785/api/health/ready', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    # ~800 MiB RAM per linked WhatsApp session (measured in the spike).
+    mem_limit: 8g
+    cpus: 2.0
+
+  # ── applications ────────────────────────────────────────────────────────────
+
+  backend:
+    <<: *app-defaults
+    image: ${IMAGE_PREFIX:-ghcr.io/your-github-user/scalivo}-backend:${SCALIVO_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      # Not service_healthy: /health already reports OpenWA, and the API must
+      # come up (and queue messages) while the gateway is down.
+      openwa: { condition: service_started }
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      TRUST_PROXY: '1' # exactly one proxy: Caddy
+      MONGO_URI: mongodb://scalivo:${MONGO_APP_PASSWORD}@mongo:27017/scalivo?replicaSet=rs0&authSource=admin
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      POSTGRES_URL: postgres://scalivo:${POSTGRES_PASSWORD}@postgres:5432/scalivo
+      OPENWA_BASE_URL: http://openwa:2785
+      # Empty until OpenWA's first boot (docs/DEPLOYMENT.md §6); the backend
+      # refuses to start without it, by name, which is the intended signal.
+      OPENWA_API_KEY: ${OPENWA_API_KEY:-}
+      OPENWA_WEBHOOK_SECRET: ${OPENWA_WEBHOOK_SECRET:?set OPENWA_WEBHOOK_SECRET}
+      # Where the GATEWAY reaches us: the internal service name, on OpenWA's allowlist.
+      PUBLIC_URL: http://backend:3000
+      CALENDAR_FEED_BASE_URL: https://${API_DOMAIN}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      WEB_INTERNAL_SECRET: ${WEB_INTERNAL_SECRET:?set WEB_INTERNAL_SECRET}
+      WEB_URL: https://${WEB_DOMAIN}
+      WEB_ORIGINS: https://${WEB_DOMAIN},https://www.${WEB_DOMAIN}
+      MESSAGING_PROVIDER: openwa
+      FIREBASE_SERVICE_ACCOUNT: ${FIREBASE_SERVICE_ACCOUNT:-/run/scalivo-secrets/firebase-service-account.json}
+      # OPTIONAL settings below are bare names: Compose copies each from
+      # deploy/.env when present and leaves it UNSET otherwise. A present-but-empty
+      # line (`STORAGE_ENDPOINT=`) would arrive as "" and fail the backend's
+      # validation, so keep unused ones commented out in .env.
+      #
+      # Deposits. `simulated` is refused in production, so jazzcash (sandbox
+      # credentials are fine) must be configured for the API to boot at all.
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-jazzcash}
+      JAZZCASH_MERCHANT_ID:
+      JAZZCASH_PASSWORD:
+      JAZZCASH_INTEGRITY_SALT:
+      JAZZCASH_BASE_URL:
+      GEMINI_API_KEY:
+      GEMINI_MODEL:
+      # Image storage: all six or none (unset → uploads answer 503).
+      STORAGE_ENDPOINT:
+      STORAGE_REGION:
+      STORAGE_BUCKET:
+      STORAGE_ACCESS_KEY_ID:
+      STORAGE_SECRET_ACCESS_KEY:
+      STORAGE_PUBLIC_URL:
+      # Google Calendar two-way sync (optional; unset → the feature is off).
+      GOOGLE_CLIENT_ID:
+      GOOGLE_CLIENT_SECRET:
+      GOOGLE_REDIRECT_URI:
+    volumes:
+      # Firebase service-account JSON lives here (never baked into the image).
+      - ./secrets:/run/scalivo-secrets:ro
+    networks: [edge, data, wa]
+    mem_limit: 1536m
+    cpus: 1.0
+
+  web:
+    <<: *app-defaults
+    image: ${IMAGE_PREFIX:-ghcr.io/your-github-user/scalivo}-web:${SCALIVO_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+      # The build PRE-RENDERS marketplace pages from the live API
+      # (generateStaticParams + ISR), so the API must already be up behind
+      # Caddy. Host networking plus this pin sends the build straight to the
+      # VM's own Caddy (valid certificate, no hairpin through the public IP).
+      network: host
+      extra_hosts:
+        - '${API_DOMAIN}:127.0.0.1'
+      args:
+        NEXT_PUBLIC_API_BASE: https://${API_DOMAIN}
+        NEXT_PUBLIC_SITE_URL: https://${WEB_DOMAIN}
+        MARKETPLACE_SOURCE: http
+    depends_on:
+      backend: { condition: service_started }
+    environment:
+      NODE_ENV: production
+      MARKETPLACE_SOURCE: http
+      WEB_INTERNAL_SECRET: ${WEB_INTERNAL_SECRET}
+      # Caddy overwrites X-Forwarded-For with the real client, so the default
+      # header is correct here.
+      CLIENT_IP_HEADER: x-forwarded-for
+    networks: [edge]
+    mem_limit: 768m
+    cpus: 0.5
+
+  admin:
+    <<: *app-defaults
+    image: ${IMAGE_PREFIX:-ghcr.io/your-github-user/scalivo}-admin:${SCALIVO_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: admin/Dockerfile
+    depends_on:
+      backend: { condition: service_started }
+    environment:
+      NODE_ENV: production
+      # Server-side only, straight to the backend over the internal network.
+      SCALIVO_API_URL: http://backend:3000
+    networks: [edge]
+    mem_limit: 512m
+    cpus: 0.5
+
+  # ── edge ────────────────────────────────────────────────────────────────────
+
+  caddy:
+    <<: *app-defaults
+    image: caddy:2-alpine
+    # Not on web: Caddy must be serving the API before the web image can be
+    # built (see web.build). Until web runs, its domain answers 502.
+    depends_on: [backend, admin]
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp' # HTTP/3
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+      WEB_DOMAIN: ${WEB_DOMAIN:?set WEB_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?set ADMIN_DOMAIN}
+      ADMIN_ALLOW_IPS: ${ADMIN_ALLOW_IPS:-0.0.0.0/0 ::/0}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      edge:
+        # The web server calls NEXT_PUBLIC_API_BASE from its own container too.
+        # This alias keeps that hop inside Docker (valid certificate, no trip
+        # out through the VM's public IP).
+        aliases:
+          - ${API_DOMAIN}
+    mem_limit: 256m
+    cpus: 0.5

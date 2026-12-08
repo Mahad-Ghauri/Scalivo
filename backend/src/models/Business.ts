@@ -164,6 +164,15 @@ const businessSchema = new Schema(
     published: { type: Boolean, default: false },
 
     /**
+     * Loyalty (3.5): points earned per Rs 100 of completed spend. Owner-only.
+     * Balances are derived from it, so changing it re-derives every balance.
+     */
+    loyalty: {
+      type: { pointsPer100: { type: Number, default: 1, min: 1, max: 100 }, _id: false },
+      default: () => ({ pointsPer100: 1 }),
+    },
+
+    /**
      * Subscription (shared/constants/plans.ts). `null` means the business predates
      * plans and is treated as Pro, which is why there is no 'growth' default:
      * a default would silently downgrade every existing business on read.

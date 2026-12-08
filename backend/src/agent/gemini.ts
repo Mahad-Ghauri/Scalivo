@@ -1,4 +1,4 @@
-import { BRIEFING_TEXT_MAX } from '@scalivo/shared';
+import { BRIEFING_TEXT_MAX, type BriefingDetailLevel } from '@scalivo/shared';
 import { generate } from '../lib/gemini.js';
 import { logger } from '../lib/logger.js';
 
@@ -51,20 +51,33 @@ const INSTRUCTION = [
 ].join('\n');
 
 /**
+ * The short variant, for owners the Learning Layer found only skim
+ * (agent/learning.ts). Same absolute rules, a tighter length: the input is the
+ * short template, so there is less to keep, not less to keep exact.
+ */
+const SHORT_INSTRUCTION = INSTRUCTION.replace(
+  '- Keep it under 60 words. Plain English.',
+  '- Keep it under 25 words: one or two short sentences a busy owner can read at a glance. Plain English.',
+);
+
+/**
  * Rewrite one briefing body, or return null and let the template stand.
  *
  * Null is an ordinary outcome and is never logged as an error unless something
  * genuinely unexpected happened — a business with no Gemini key configured must
  * not produce a warning every morning forever.
  */
-export async function rephrase(body: string): Promise<string | null> {
+export async function rephrase(
+  body: string,
+  detail: BriefingDetailLevel = 'full',
+): Promise<string | null> {
   const text = await generate({
-    instruction: INSTRUCTION,
+    instruction: detail === 'short' ? SHORT_INSTRUCTION : INSTRUCTION,
     input: body,
     // Low but not zero: the job is a natural rewrite, and a deterministic one
     // reads like a thesaurus was applied to the template.
     temperature: 0.4,
-    maxOutputTokens: 300,
+    maxOutputTokens: detail === 'short' ? 120 : 300,
     timeoutMs: TIMEOUT_MS,
     purpose: 'briefing',
   });

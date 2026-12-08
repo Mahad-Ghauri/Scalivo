@@ -17,6 +17,7 @@ import '../widgets/sc_button.dart';
 import '../widgets/sheet_scaffold.dart';
 import '../widgets/today_hero.dart';
 import 'booking_sheet.dart';
+import 'inbox_screen.dart';
 import 'qr_screen.dart';
 import 'tabs/calendar_tab.dart';
 import 'tabs/clients_tab.dart';
@@ -191,7 +192,9 @@ class _HomeShellState extends State<_HomeShell> with WidgetsBindingObserver {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 4),
+                  const InboxBell(),
+                  const SizedBox(width: 4),
                   _avatar(context, auth),
                 ],
               ),

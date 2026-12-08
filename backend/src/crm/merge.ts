@@ -3,6 +3,8 @@ import { AppointmentHolder } from '../models/AppointmentHolder.js';
 import { Booking } from '../models/Booking.js';
 import { ClientProfile } from '../models/ClientProfile.js';
 import { FlowRun } from '../models/FlowRun.js';
+import { LoyaltyEarned } from '../models/LoyaltyEarned.js';
+import { LoyaltyRedemption } from '../models/LoyaltyRedemption.js';
 import { Notification } from '../models/Notification.js';
 import { Review } from '../models/Review.js';
 import { recomputeProfile } from './profile.js';
@@ -67,6 +69,7 @@ export async function mergeClients(businessId: string, keepId: string, mergeId: 
         ['holders', AppointmentHolder],
         ['notifications', Notification],
         ['flowRuns', FlowRun],
+        ['loyaltyRedemptions', LoyaltyRedemption],
       ] as const) {
         moved[name] = (await (Model as typeof Booking).updateMany(scope, reassign, { session })).modifiedCount;
       }
@@ -82,9 +85,14 @@ export async function mergeClients(businessId: string, keepId: string, mergeId: 
             lastMarketingMessageAt: latest(keep.lastMarketingMessageAt, merge.lastMarketingMessageAt),
             imported: combineImported(keep.imported, merge.imported),
           },
+          // Their redeemed points come with the redemptions moved above.
+          $inc: { loyaltyRedeemedPoints: merge.loyaltyRedeemedPoints ?? 0 },
         },
         { session },
       );
+      // "You've earned" claims are keyed per customer; the duplicate's would
+      // collide with the kept customer's, and they are only a dedupe record.
+      await LoyaltyEarned.deleteMany(scope, { session });
       await ClientProfile.deleteOne({ businessId, clientId: mergeId }, { session });
       await recomputeProfile(businessId, keepId, session);
     });

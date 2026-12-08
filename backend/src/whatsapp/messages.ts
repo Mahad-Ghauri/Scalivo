@@ -324,6 +324,28 @@ export const ratingRequest = (details: { businessName: string; serviceName: stri
 export const ratingThanks = 'Thanks for the feedback!';
 
 /**
+ * A loyalty reward became affordable (3.5). Sent once per reward per cycle
+ * (loyalty/earned.ts). Redemption happens at the counter, so the message tells
+ * them to ask rather than offering anything to reply.
+ */
+export const loyaltyRewardEarned = (details: {
+  businessName: string;
+  firstName: string | null;
+  rewards: string[];
+  balance: number;
+  meUrl: string | null;
+}) => {
+  const names = details.rewards.slice(0, 3);
+  const what = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]!}`;
+  return (
+    `${details.firstName ? `Good news, ${details.firstName}!` : 'Good news!'} ` +
+    `You've earned ${what} at ${details.businessName} — you have ${details.balance.toLocaleString('en-PK')} points.\n\n` +
+    'Just ask for it at your next visit.' +
+    (details.meUrl ? `\n\nYour points: ${details.meUrl}` : '')
+  );
+};
+
+/**
  * Asked only of the customers whose rating will be published.
  *
  * The opt-out is spelled out because the alternative — silence — leaves someone

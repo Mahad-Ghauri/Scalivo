@@ -69,12 +69,15 @@ int pushNotificationId(String key) {
 /// Both pushes and local reminders route through this, so a payload can only
 /// ever name an allow-listed screen and well-formed ids.
 class PushTarget {
-  const PushTarget(this.path, {this.businessId, this.bookingId, this.clientId, this.at});
+  const PushTarget(this.path, {this.businessId, this.bookingId, this.clientId, this.briefingId, this.at});
 
   final String path;
   final String? businessId;
   final String? bookingId;
   final String? clientId;
+
+  /// For `/briefings`: the briefing the notification was about.
+  final String? briefingId;
 
   /// The appointment's start, for `/appointment`: which calendar day to open.
   final DateTime? at;
@@ -91,21 +94,23 @@ class PushTarget {
     if (uri == null || uri.hasScheme || uri.hasAuthority || uri.hasFragment || !kPushRoutes.contains(uri.path)) {
       return null;
     }
-    const allowed = {'businessId', 'bookingId', 'clientId', 'at'};
+    const allowed = {'businessId', 'bookingId', 'clientId', 'briefingId', 'at'};
     final params = uri.queryParametersAll;
     if (params.keys.any((k) => !allowed.contains(k)) || params.values.any((v) => v.length != 1)) return null;
     final q = uri.queryParameters;
     final businessId = q['businessId'];
     final bookingId = q['bookingId'];
     final clientId = q['clientId'];
+    final briefingId = q['briefingId'];
     final at = q['at'] == null ? null : DateTime.tryParse(q['at']!);
     if (businessId != null && !_businessId.hasMatch(businessId)) return null;
     if (bookingId != null && !_objectId.hasMatch(bookingId)) return null;
     if (clientId != null && !_objectId.hasMatch(clientId)) return null;
+    if (briefingId != null && !_objectId.hasMatch(briefingId)) return null;
     if (q['at'] != null && at == null) return null;
     if (uri.path == '/appointment' && (bookingId == null || at == null)) return null;
     if (uri.path == '/client' && clientId == null) return null;
-    return PushTarget(uri.path, businessId: businessId, bookingId: bookingId, clientId: clientId, at: at);
+    return PushTarget(uri.path, businessId: businessId, bookingId: bookingId, clientId: clientId, briefingId: briefingId, at: at);
   }
 
   /// The route string, as a notification payload carries it.
@@ -114,6 +119,7 @@ class PushTarget {
       'businessId': ?businessId,
       'bookingId': ?bookingId,
       'clientId': ?clientId,
+      'briefingId': ?briefingId,
       'at': ?at?.toUtc().toIso8601String(),
     };
     return query.isEmpty ? path : Uri(path: path, queryParameters: query).toString();
@@ -290,6 +296,7 @@ class PushService {
       if (route == '/appointment' && text('bookingId') != null) 'bookingId': text('bookingId')!,
       if (route == '/appointment' && text('startsAt') != null) 'at': text('startsAt')!,
       if (route == '/client' && text('clientId') != null) 'clientId': text('clientId')!,
+      if (route == '/briefings' && text('briefingId') != null) 'briefingId': text('briefingId')!,
     };
     final candidate = query.isEmpty ? route : Uri(path: route, queryParameters: query).toString();
     final target = PushTarget.parse(candidate);
@@ -299,6 +306,10 @@ class PushService {
     }
     return null;
   }
+
+  /// Opens [route] exactly as if its notification had been tapped. The inbox
+  /// uses this so a stored notification lands where its push would have.
+  static void openRoute(String route) => _tapHandler?.call(route);
 
   /// The route of the local notification that launched the app, if one did.
   static String? launchRoute(NotificationAppLaunchDetails? details) {
