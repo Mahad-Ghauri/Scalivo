@@ -4,10 +4,10 @@ This guide covers the latest booking-flow rollout for Scalivo. Scalivo lets serv
 businesses manage appointments through the Flutter owner app and web dashboard,
 while customers book through WhatsApp or the public booking site.
 
-For hands-on validation, use the [manual test checklist](MANUAL_TEST_CASES.md),
+For hands-on validation, use the [manual test checklist](../testing/MANUAL_TEST_CASES.md),
 including setup, steps, expected results, and a place to record each outcome.
 The latest executed checks and remaining manual gaps are recorded in
-[TEST_RESULTS.md](TEST_RESULTS.md).
+[TEST_RESULTS.md](../testing/TEST_RESULTS.md).
 
 These changes extend the existing booking engine. They do not introduce another
 booking system or add new dependencies. The interfaces follow the existing app
@@ -242,7 +242,7 @@ capacity: a service with no requirements continues to use its staff availability
 ## Validation completed
 
 The latest resource-fix regression results are below. Per-case manual coverage and
-remaining gaps are recorded in [TEST_RESULTS.md](TEST_RESULTS.md).
+remaining gaps are recorded in [TEST_RESULTS.md](../testing/TEST_RESULTS.md).
 
 | Check                                            | Result                                                                                                                         |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |

@@ -7,7 +7,7 @@ Supervisor: Sir Rashaf Jamil · Air University Multan Campus
 
 ## Latest feature changes
 
-See [Features added: booking-flow improvements](FEATURES_ADDED.md) for the owner
+See [Features added: booking-flow improvements](docs/project/FEATURES_ADDED.md) for the owner
 setup guide, app/web/WhatsApp changes, test results, and deferred work.
 
 ## Getting started
@@ -37,7 +37,18 @@ VPS; for local work, run the spike stack in `../open-wa` and point
 | `backend/` | Node.js + Express. All clients call this one API                   |
 | `web/`     | Next.js — marketplace, business profiles, customer PWA (Phase 2)   |
 | `app/`     | Flutter owner/staff app (scaffolded Phase 1.1)                     |
-| `docs/`    | Project plan, feature spec, execution plan, FSM design, data model |
+| `admin/`   | Next.js — internal admin panel for the Scalivo team                |
+| `docs/`    | Documentation, grouped as below                                    |
+
+| Docs folder      | What                                                            |
+| ---------------- | --------------------------------------------------------------- |
+| `docs/project/`  | Project context and features added                              |
+| `docs/testing/`  | Manual test cases and recorded test results                     |
+| `docs/planning/` | Project plan, feature spec, execution plan (local, git-ignored) |
+| `docs/design/`   | Owner app design files (local, git-ignored)                     |
+
+`docs/fsm-design.md` and `docs/data-handling.md` are also local and git-ignored.
+They stay at the top of `docs/` because code comments cite those paths.
 
 ## Things that will bite you
 

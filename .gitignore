@@ -1,7 +1,10 @@
 # ─────────────────────────────────────────────────────────────
 # Private — the FYP's own work. Not for a public repo.
 # ─────────────────────────────────────────────────────────────
-docs/
+# docs/ is private except the two folders re-included here.
+/docs/*
+!/docs/project/
+!/docs/testing/
 .claude/
 *.plan.md
 NOTES.md

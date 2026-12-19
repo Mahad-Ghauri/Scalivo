@@ -3,7 +3,7 @@
 Use this checklist to test the latest booking-flow changes and the existing
 booking behavior they touch. These are **manual cases to run**, not recorded
 passes from the automated suite. The implementation's automated results are in
-[FEATURES_ADDED.md](FEATURES_ADDED.md).
+[FEATURES_ADDED.md](../project/FEATURES_ADDED.md).
 
 ## How to record results
 
