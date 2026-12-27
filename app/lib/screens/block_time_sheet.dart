@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/sc_button.dart';
 import '../widgets/sc_dropdown.dart';
 import '../widgets/sc_field.dart';
+import '../widgets/scalivo_logo.dart';
 
 /// Declaring time off-limits: Eid, a wedding, a supplier visit, a sick afternoon.
 ///
@@ -131,9 +132,7 @@ class _BlockTimeSheetState extends State<_BlockTimeSheet> {
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                    child: CircularProgressIndicator(color: Sc.teal),
-                  ),
+                  child: Center(child: LogoLoader()),
                 )
               else ...[
                 if (widget.resource == null)

@@ -59,7 +59,7 @@ export default async function GoogleCalendarConnectedPage({
       <SiteHeader transparent />
       <main className="flex min-h-[calc(100vh-80px)] items-center justify-center px-5 py-12">
         <div className="relative z-10 w-full max-w-[440px] rounded-3xl border border-line bg-white p-8 text-center shadow-sm md:p-10">
-          <img src="/brand/scalivo-logo.svg" alt="" width={64} height={64} className="mx-auto mb-5" />
+          <img src="/brand/scalivo-mark.svg" alt="" width={52} height={60} className="mx-auto mb-5" />
           <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em] text-ink">{outcome.title}</h1>
           <p aria-live="polite" className="mt-4 text-[15px] text-muted">
             {outcome.body}

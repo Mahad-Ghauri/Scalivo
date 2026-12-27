@@ -7,6 +7,7 @@ import '../../state/calendar_controller.dart';
 import '../../theme.dart';
 import '../../widgets/appointment_card.dart';
 import '../../widgets/day_timeline.dart';
+import '../../widgets/scalivo_logo.dart';
 import '../block_time_sheet.dart';
 import '../booking_sheet.dart';
 import '../../state/auth_controller.dart';
@@ -94,7 +95,7 @@ class _CalendarTabState extends State<CalendarTab> {
     Widget body;
     if (controller.loading && controller.view == null) {
       body = const Padding(padding: EdgeInsets.symmetric(vertical: 60),
-        child: Center(child: CircularProgressIndicator(color: Sc.teal)));
+        child: Center(child: LogoLoader()));
     } else if (controller.error != null && controller.view == null) {
       body = _Failed(message: controller.error!.message, onRetry: () => controller.load());
     } else if (entries.isEmpty && blocks.isEmpty) {
@@ -493,7 +494,7 @@ class DayAgenda extends StatelessWidget {
     Widget? state;
     if (controller.loading && controller.view == null) {
       state = const Padding(padding: EdgeInsets.symmetric(vertical: 60),
-        child: Center(child: CircularProgressIndicator(color: Sc.teal)));
+        child: Center(child: LogoLoader()));
     } else if (controller.error != null && controller.view == null) {
       state = _Failed(message: controller.error!.message, onRetry: () => controller.load());
     } else if (entries.isEmpty && blocks.isEmpty) {

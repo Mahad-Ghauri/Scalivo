@@ -15,7 +15,7 @@ export function SiteHeader({ search, transparent = false }: { search?: ReactNode
   return (
     <header className={transparent ? '' : 'border-b border-line bg-white'}>
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3 md:px-8 md:py-3">
-        <Link href="/" className="text-[26px] font-bold leading-none tracking-[-0.04em]">
+        <Link href="/">
           <Logo />
         </Link>
 

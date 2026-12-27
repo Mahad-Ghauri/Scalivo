@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/owner_report_widgets.dart';
 import '../widgets/sc_button.dart';
 import '../widgets/sc_field.dart';
+import '../widgets/scalivo_logo.dart';
 import '../widgets/states.dart';
 
 /// 'YYYY-MM' for the business's current month.
@@ -170,7 +171,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           if (_loading)
             const Padding(
               padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator(color: Sc.teal)),
+              child: Center(child: LogoLoader()),
             )
           else if (_error == null) ...[
             ReportMetric(

@@ -88,6 +88,10 @@ class _RootState extends State<_Root> {
   String? _pendingRoute;
   String? _lastBusinessId;
   AuthStatus? _lastStatus;
+
+  /// The opening logo has played, once per launch.
+  bool _opened = false;
+
   @override
   void initState() {
     super.initState();
@@ -210,15 +214,24 @@ class _RootState extends State<_Root> {
   @override
   Widget build(BuildContext context) {
     final status = context.select<AuthController, AuthStatus>((a) => a.status);
+    final checking = status == AuthStatus.unknown;
+    final error = context.select<AuthController, String?>((a) => checking ? a.error?.message : null);
+    final opening = checking || !(_opened || MediaQuery.disableAnimationsOf(context));
 
-    return switch (status) {
-      AuthStatus.unknown => SplashScreen(
-        error: context.watch<AuthController>().error?.message,
-        onRetry: context.read<AuthController>().restore,
-        onSignOut: context.read<AuthController>().logout,
+    return Stack(fit: StackFit.expand, children: [
+      // Built under the opening logo, so the day's bookings load while it plays.
+      if (status == AuthStatus.signedIn) const HomeScreen(),
+      if (status == AuthStatus.signedOut && !opening) const WelcomeScreen(),
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        child: opening ? SplashScreen(
+          waiting: checking && error == null,
+          onDone: () => setState(() => _opened = true),
+          error: error,
+          onRetry: context.read<AuthController>().restore,
+          onSignOut: context.read<AuthController>().logout,
+        ) : null,
       ),
-      AuthStatus.signedOut => const WelcomeScreen(),
-      AuthStatus.signedIn => const HomeScreen(),
-    };
+    ]);
   }
 }

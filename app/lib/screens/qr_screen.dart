@@ -11,6 +11,7 @@ import '../state/auth_controller.dart';
 import '../theme.dart';
 import '../widgets/sc_banner.dart';
 import '../widgets/sc_button.dart';
+import '../widgets/scalivo_logo.dart';
 import '../widgets/sheet_scaffold.dart';
 
 enum _Stage { requesting, awaitingScan, live, noSession, failed }
@@ -276,7 +277,7 @@ class _QrScreenState extends State<QrScreen> {
       sheetPadding: const EdgeInsets.fromLTRB(26, 28, 26, 26),
       sheet: switch (_stage) {
         _Stage.requesting => const _Centered(
-            child: CircularProgressIndicator(color: Sc.teal),
+            child: LogoLoader(),
           ),
         _Stage.live => _connected(context),
         _Stage.noSession => _setUp(),
@@ -318,7 +319,7 @@ class _QrScreenState extends State<QrScreen> {
                   : const SizedBox(
                       width: 184,
                       height: 184,
-                      child: Center(child: CircularProgressIndicator(color: Sc.teal)),
+                      child: Center(child: LogoLoader()),
                     ),
             ),
           ),

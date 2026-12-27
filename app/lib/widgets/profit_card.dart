@@ -7,6 +7,7 @@ import '../format.dart';
 import '../screens/expenses_screen.dart';
 import '../theme.dart';
 import 'owner_report_widgets.dart';
+import 'scalivo_logo.dart';
 
 /// Revenue − expenses for one month, with a six-month trend.
 ///
@@ -94,7 +95,7 @@ class _ProfitCardState extends State<ProfitCard>
         if (_loading && report == null)
           const Padding(
             padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator(color: Sc.teal)),
+            child: Center(child: LogoLoader()),
           ),
         if (_error != null)
           Text(_error!.message, style: const TextStyle(color: Sc.dangerText)),

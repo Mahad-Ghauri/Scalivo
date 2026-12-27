@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="32" height="32" role="img" aria-label="Scalivo">
+  <!--
+    The admin panel's tab icon. Next serves any app/icon.* as the tab icon, so this file
+    is the whole configuration, with no <link> tag anywhere.
+
+    The Scalivo mark (two matching halves, the customer's side and the business's side, that make one S),
+    drawn a little larger than in the app icon so it stays clear at 16 px.
+  -->
+  <rect width="512" height="512" rx="115" fill="#153D35"/>
+  <g transform="translate(110.8 87.04) scale(0.88)">
+    <path fill="#F8F7EF" d="M168 0L330 0C330 104.9 222.9 92 171.6 184L0 184L0 168C0 75.2 75.2 0 168 0Z"/>
+    <path fill="#E7B74D" d="M162 384L0 384C0 279.1 107.1 292 158.4 200L330 200L330 216C330 308.8 254.8 384 162 384Z"/>
+  </g>
+</svg>

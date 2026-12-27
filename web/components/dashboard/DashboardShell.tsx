@@ -46,7 +46,7 @@ export function DashboardShell({ user, businesses, currentBusinessId, children }
       <header className="shrink-0 border-b border-line bg-white z-40 print:hidden">
         <div className="mx-auto flex 
          flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3 md:px-8 md:py-3">
-          <Link href="/" className="text-[26px] font-bold leading-none tracking-[-0.04em] text-ink shrink-0 mr-4">
+          <Link href="/" className="shrink-0 mr-4">
             <Logo />
           </Link>
           

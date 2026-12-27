@@ -6,6 +6,7 @@ import { getAppointmentAction, cancelAppointmentAction, setAppointmentOutcomeAct
 import { BOOKING_STATUS, type BookingStatus } from '@scalivo/shared';
 import { formatPrice } from '@/lib/format';
 import type { AppointmentDTO } from './AppointmentsTable';
+import { LogoLoader } from '@/components/LogoLoader';
 import { ReminderBadge } from '../ReminderBadge';
 import { FollowUpEditor } from '../FollowUpEditor';
 
@@ -135,7 +136,7 @@ export function AppointmentDetail({ businessId, appointmentId, timezone }: Appoi
           )}
           
           {!appointment && !error ? (
-            <div className="text-center py-8 text-muted">Loading...</div>
+            <LogoLoader />
           ) : appointment ? (
             <>
               <div className="space-y-4">

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'review_globe.dart';
-import 'sheet_scaffold.dart';
+import 'scalivo_logo.dart';
 
 /// The pieces the sign-in and sign-up screens share, so switching between them
 /// reads as one screen changing its form rather than two different screens.
@@ -58,9 +58,7 @@ class AuthHero extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
               ],
-              if (!keyboardUp) ...[const LogoMark(size: 36), const SizedBox(width: 12)],
-              Expanded(child: Text('scalivo', style: TextStyle(fontSize: keyboardUp || largeText ? 18 : 24,
-                fontWeight: FontWeight.w500, color: Colors.white, letterSpacing: -0.8))),
+              ScalivoLogo(height: keyboardUp || largeText ? 26 : 34),
             ]),
             if (showsPreview(context, preview)) ...[
               const SizedBox(height: 14),

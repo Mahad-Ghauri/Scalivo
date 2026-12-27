@@ -4,6 +4,7 @@ import '../api/api_client.dart';
 import '../theme.dart';
 import 'sc_banner.dart';
 import 'sc_button.dart';
+import 'scalivo_logo.dart';
 
 /// Common presentation for the owner's reports, using the app's existing tokens.
 class OwnerReportPage extends StatelessWidget {
@@ -53,7 +54,7 @@ class OwnerReportPage extends StatelessWidget {
           if (loading)
             const Padding(
               padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator(color: Sc.teal)),
+              child: Center(child: LogoLoader()),
             ),
           ...children,
         ],

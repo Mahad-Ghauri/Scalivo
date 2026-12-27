@@ -39,7 +39,7 @@
   --chart-2: #00875a; /* open green */
   --chart-3: #e94ec0; /* pink */
   --chart-4: #ffb900; /* star amber: ratings use this one */
-  --chart-5: #124437; /* logo green */
+  --chart-5: #153d35; /* logo green */
 }
 
 @theme inline {
@@ -120,11 +120,29 @@
   display: none;
 }
 
+/** The logo's mark turning over while something loads: each half turn swaps its two sides. */
+.logo-turn {
+  animation: logo-turn 1.7s cubic-bezier(0.7, 0, 0.2, 1.12) infinite;
+}
+
+@keyframes logo-turn {
+  40%, 50% { transform: rotate(180deg); }
+  90%, 100% { transform: rotate(360deg); }
+}
+
+@keyframes logo-fade {
+  50% { opacity: 0.35; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+
+  .logo-turn {
+    animation: logo-fade 1.7s ease-in-out infinite;
   }
 }

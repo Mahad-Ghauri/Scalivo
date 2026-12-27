@@ -6,6 +6,7 @@ import '../../format.dart';
 import '../../state/clients_controller.dart';
 import '../../theme.dart';
 import '../../widgets/client_tag.dart';
+import '../../widgets/scalivo_logo.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../state/auth_controller.dart';
 import '../client_import_screen.dart';
@@ -204,7 +205,7 @@ class _ClientsTabState extends State<ClientsTab> {
     Widget? state;
     if (controller.loading && controller.clients.isEmpty) {
       state = const Padding(padding: EdgeInsets.symmetric(vertical: 60),
-        child: Center(child: CircularProgressIndicator(color: Sc.teal)));
+        child: Center(child: LogoLoader()));
     } else if (controller.error != null && controller.clients.isEmpty) {
       state = _message(icon: Icons.cloud_off_rounded, title: controller.error!.message,
         body: 'Pull down to try again.');
@@ -273,7 +274,7 @@ class _ClientsTabState extends State<ClientsTab> {
     Widget? state;
     if (controller.loading && controller.clients.isEmpty) {
       state = const Padding(padding: EdgeInsets.symmetric(vertical: 60),
-        child: Center(child: CircularProgressIndicator(color: Sc.teal)));
+        child: Center(child: LogoLoader()));
     } else if (controller.error != null && controller.clients.isEmpty) {
       state = _message(icon: Icons.cloud_off_rounded, title: controller.error!.message, body: 'Pull down to try again.');
     } else if (controller.clients.isEmpty) {

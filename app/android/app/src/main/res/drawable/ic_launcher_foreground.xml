@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo's S for the launcher icon, kept inside the middle that every
+     launcher's icon shape shows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.1125"
+        android:scaleY="0.1125"
+        android:translateX="35.4375"
+        android:translateY="32.4">
+        <path
+            android:fillColor="#F8F7EF"
+            android:pathData="M168 0L330 0C330 104.9 222.9 92 171.6 184L0 184L0 168C0 75.2 75.2 0 168 0Z" />
+        <path
+            android:fillColor="#E7B74D"
+            android:pathData="M162 384L0 384C0 279.1 107.1 292 158.4 200L330 200L330 216C330 308.8 254.8 384 162 384Z" />
+    </group>
+</vector>

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'sc_banner.dart';
 import 'sc_button.dart';
+import 'scalivo_logo.dart';
 
 /// The three states every data screen has besides "here is your data".
 /// One look for each, so an owner learns them once.
@@ -20,7 +21,7 @@ class LoadingState extends StatelessWidget {
       liveRegion: true,
       child: const Padding(
         padding: EdgeInsets.all(32),
-        child: SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.6, color: Sc.teal)),
+        child: LogoLoader(),
       ),
     ),
   );

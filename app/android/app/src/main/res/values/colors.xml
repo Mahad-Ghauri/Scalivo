@@ -2,4 +2,6 @@
 <resources>
     <!-- Tints the status-bar notification icon (AppColors.teal). -->
     <color name="notification_accent">#28695C</color>
+    <!-- Behind the launcher icon and the launch screen (Sc.teal900). -->
+    <color name="brand_forest">#153D35</color>
 </resources>

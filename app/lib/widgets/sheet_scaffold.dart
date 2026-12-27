@@ -160,25 +160,3 @@ class EntranceItem extends StatelessWidget {
     );
   }
 }
-
-/// The Scalivo mark: an S that is also a calendar, with a clock inside.
-///
-/// Rendered from assets/images/logo.png, which is exported from the web's
-/// public/brand/scalivo-logo.svg — the app, the site and the launcher icons
-/// all show the same drawing.
-class LogoMark extends StatelessWidget {
-  const LogoMark({super.key, this.size = 104});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Image.asset(
-      'assets/images/logo.png',
-      width: size,
-      height: size,
-      filterQuality: FilterQuality.medium,
-      semanticLabel: 'Scalivo',
-    );
-  }
-}

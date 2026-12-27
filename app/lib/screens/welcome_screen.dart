@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
-import '../widgets/sheet_scaffold.dart';
+import '../widgets/scalivo_logo.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
 
@@ -89,7 +89,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SizedBox(height: largeText ? 24 : box.maxHeight * 0.16),
-                    _step(0, const Align(alignment: Alignment.centerLeft, child: LogoMark(size: 72))),
+                    _step(0, const Align(alignment: Alignment.centerLeft, child: LogoMark(height: 72))),
                     const SizedBox(height: 28),
                     _step(1, const Text.rich(
                       TextSpan(children: [

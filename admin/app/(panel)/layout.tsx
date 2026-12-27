@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Logo } from '@/components/logo';
 import { Nav } from '@/components/nav';
 import { signOut } from '@/lib/actions';
 
@@ -7,8 +8,8 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
     <div className="min-h-screen md:flex">
       <aside className="flex flex-col gap-6 bg-forest px-4 py-6 text-white md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0">
         <div className="px-2">
-          <p className="text-lg font-semibold tracking-tight">scalivo</p>
-          <p className="text-xs text-white/60">Admin</p>
+          <Logo className="h-7 text-paper" />
+          <p className="mt-2 text-xs text-white/60">Admin</p>
         </div>
         <Nav />
         <form action={signOut} className="mt-auto px-2">

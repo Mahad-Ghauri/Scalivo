@@ -23,7 +23,8 @@
  * anybody.
  */
 
-const CACHE = 'scalivo-me-v1';
+// Raise the number when an icon changes, or installed copies keep showing the old one.
+const CACHE = 'scalivo-me-v2';
 const ASSETS = ['/icons/icon-192.png', '/icons/icon-512.png', '/icons/app-icon.svg'];
 
 self.addEventListener('install', (event) => {

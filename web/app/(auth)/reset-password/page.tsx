@@ -71,7 +71,7 @@ export default function ResetPasswordPage() {
       <main className="flex min-h-[calc(100vh-80px)] items-center justify-center px-5 py-12">
         <div className="relative z-10 w-full max-w-[440px] rounded-3xl border border-line bg-white p-8 shadow-sm md:p-10">
           <div className="mb-8 text-center">
-            <img src="/brand/scalivo-logo.svg" alt="" width={64} height={64} className="mx-auto mb-5" />
+            <img src="/brand/scalivo-mark.svg" alt="" width={52} height={60} className="mx-auto mb-5" />
             <h1 className="text-[32px] font-bold leading-none tracking-[-0.03em] text-ink">
               {state.step === 'done' ? 'Password set' : 'Set a new password'}
             </h1>

@@ -20,6 +20,7 @@ import '../theme.dart';
 import '../widgets/sc_button.dart';
 import '../widgets/sc_dropdown.dart';
 import '../widgets/sc_field.dart';
+import '../widgets/scalivo_logo.dart';
 import 'plan_screen.dart';
 
 /// Someone is standing at the desk.
@@ -158,9 +159,7 @@ class _WalkInSheetState extends State<_WalkInSheet> {
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                    child: CircularProgressIndicator(color: Sc.teal),
-                  ),
+                  child: Center(child: LogoLoader()),
                 )
               else if (controller.services.isEmpty ||
                   controller.staffList.isEmpty)
